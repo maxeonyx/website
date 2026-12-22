@@ -916,6 +916,7 @@ function capsule(ctx, [ax, ay], [bx, by], thick, [nose, tail]) {
 function rod(w, [nose, tail], { colours = [INK, '#a9b4ba'], alpha = 1, dashed = false } = {}) {
   const { ctx } = w, [a, b] = [w.at(nose), w.at(tail)], thick = 0.95 * w.scale
   ctx.save()
+  ctx.beginPath(); ctx.arc(w.middle, w.middle, w.ring, 0, 7); ctx.clip()
   ctx.globalAlpha = alpha
   if (dashed) {
     const half = Math.hypot(a[0] - b[0], a[1] - b[1]) / 2
@@ -990,7 +991,10 @@ function point(w, [x, y, weight], { turning = false, name, colour = POINT, dashe
   if (dashed) { ctx.save(); ctx.setLineDash([4, 3]); circle(ctx, ...at, 9, { stroke: INK, width: 2 }); ctx.restore(); circle(ctx, ...at, 2.5, { fill: INK }) }
   else circle(ctx, ...at, 6.5, { fill: colour, stroke: PAPER, width: 2 })
   if (turning && !ideal) sweep(ctx, ...at, 15, -Math.PI / 2, Math.sign(weight) * Math.min(5, 0.6 + Math.abs(weight)), { colour, width: 2.5 })
-  if (turning && ideal) { const by = Math.min(2.5, Math.hypot(x, y)) * w.scale; const u = [-y, -x], l = Math.hypot(...u); arrow(ctx, [middle, middle], [middle + (u[0] / l) * by, middle + (u[1] / l) * by], { colour, width: 3 }) }
+  if (turning && ideal) for (const side of [-1.7, 1.7]) { // everything slides the same way, so an arrow on each side of the middle
+    const long = Math.hypot(x, y), by = Math.min(2.5, Math.max(0.5, long)) * w.scale, [u, v] = [-y / long, -x / long], from = [middle - v * side * w.scale - (u * by) / 2, middle + u * side * w.scale - (v * by) / 2]
+    arrow(ctx, from, [from[0] + u * by, from[1] + v * by], { colour, width: 3 })
+  }
   if (name !== undefined) tag(w, turning ? [at[0] - 20, at[1] + 20] : [at[0] + (at[0] > middle + inner * 0.7 ? -22 : 20), at[1] - 16], name, colour)
 }
 
@@ -1429,16 +1433,23 @@ function prose(text, tag = 'p') {
 }
 const button = (text, className, act) => { const b = Object.assign(document.createElement('button'), { type: 'button', className, textContent: text }); b.addEventListener('click', act); return b }
 
+// A rod's turning knob sits past its nose, or nearer when that would be out of the picture.
+function knobOf({ x, y, θ }) {
+  const [c, s] = [Math.cos(θ), -Math.sin(θ)], along = x * c + y * s, most = Math.sqrt(along ** 2 + 5 ** 2 - x ** 2 - y ** 2) - along
+  const far = Math.min(2.1, most)
+  return [x + far * c, y + far * s]
+}
+
 // The three things a reader can be asked to place.
 const ASKING = {
   rod: {
     start: { x: -2, y: -2, θ: 0 },
     knobs: g => [
-      { name: () => 'Your rod', where: () => [g.now.x, g.now.y], move: at => { [g.now.x, g.now.y] = inside(at, 4.6).map(v => settle(v)) } },
-      { name: () => 'Your rod’s turning knob', look: 'small', where: () => [g.now.x + 2.1 * Math.cos(g.now.θ), g.now.y - 2.1 * Math.sin(g.now.θ)], move: ([x, y]) => { g.now.θ = settleTurn(Math.atan2(g.now.y - y, x - g.now.x)) } },
+      { name: () => 'Your rod', where: () => [g.now.x, g.now.y], move: at => { [g.now.x, g.now.y] = inside(at, 4).map(v => settle(v)) } },
+      { name: () => 'Your rod’s turning knob', look: 'small', where: () => knobOf(g.now), move: ([x, y]) => { g.now.θ = settleTurn(Math.atan2(g.now.y - y, x - g.now.x)) } },
     ],
     draw: (w, { x, y, θ }) => {
-      const at = w.at([x, y]), to = w.at([x + 2.1 * Math.cos(θ), y - 2.1 * Math.sin(θ)])
+      const at = w.at([x, y]), to = w.at(knobOf({ x, y, θ }))
       w.ctx.setLineDash([5, 4]); w.ctx.strokeStyle = INK; w.ctx.lineWidth = 2; w.ctx.beginPath(); w.ctx.moveTo(...at); w.ctx.lineTo(...to); w.ctx.stroke(); w.ctx.setLineDash([])
       rod(w, spots(endsOf(poseAt(x, y, θ))), { dashed: true })
     },
@@ -1532,7 +1543,7 @@ const readout = host => { const box = host.appendChild(Object.assign(document.cr
 const setFormula2 = (p, [name, text]) => { p.append(setFormula(document.createElement('span'), name), ' = ', setFormula(document.createElement('span'), text)); return p }
 
 // A push to drag about, by its two ends. Longer is harder.
-function pushToDrag(host, { velocity }) {
+function pushToDrag(host, { velocity, ga }) {
   let from = [3, -1], to = [3, 1], M = LEVEL, J
   const F = () => work('(T ∨ F)/2', { T: pointAt(...to), F: pointAt(...from) })
   const f = figure(host.appendChild(Object.assign(document.createElement('div'), { className: 'fig' })), {
@@ -1551,22 +1562,19 @@ function pushToDrag(host, { velocity }) {
   })
   const tell = readout(host)
   const go = button('Shove', 'main', async () => {
-    J = F()
-    await f.play(1.8, t => { M = shoved(J, 1.8 * t) })
+    J = only('line', F())
+    await f.play(1.8, t => { M = shoved(ga, J, 1.8 * t) })
   })
   host.append(Object.assign(document.createElement('div'), { className: 'buttons' }))
   host.lastChild.append(go, button('Put it back', 'quiet', () => { f.stop(); M = LEVEL; f.redraw() }))
   f.redraw()
 }
-// A free rod, a while after one shove: its momentum stays the same line, and it turns about a point that moves along.
-function shoved(J, seconds) {
-  let M = LEVEL
+// A free rod, a while after one shove, moved by the dish's own program.
+function shoved(ga, J, seconds) {
+  let M = [1, 0, 0, 0]
   const n = Math.ceil(seconds * 60)
-  for (let i = 0; i < n; i++) {
-    const half = work('M e^(⋆(~M J M) dt/4)', { M, J, dt: seconds / n })
-    M = work('M e^(⋆(~N J N) dt/2)', { M, N: half, J, dt: seconds / n })
-  }
-  return M
+  for (let i = 0; i < n; i++) M = ga.travel(M, J, seconds / n)
+  return as('motor', M)
 }
 
 function mirrorToDrag(host) {
@@ -1575,7 +1583,7 @@ function mirrorToDrag(host) {
   const f = figure(host.appendChild(Object.assign(document.createElement('div'), { className: 'fig' })), {
     label: () => 'A rod, a mirror, and the rod’s mirror image.',
     handles: [
-      { name: () => 'The rod', where: () => at, move: p => { at = inside(p, 4.4).map(v => settle(v)) } },
+      { name: () => 'The rod', where: () => at, move: p => { at = inside(p, 3.8).map(v => settle(v)) } },
       { name: () => 'The mirror', look: 'line', where: () => foot, move: p => { foot = inside(p, 4).map(v => settle(v)) } },
       { name: () => 'The mirror’s angle', look: 'line', where: () => [foot[0] + 2 * Math.cos(θ), foot[1] - 2 * Math.sin(θ)], move: ([x, y]) => { θ = settleTurn(Math.atan2(foot[1] - y, x - foot[0])) } },
     ],
@@ -1617,10 +1625,10 @@ function handWork(host, { terms, ask, choices, right }, id, memory) {
   if (memory.get(id)?.done) finish()
 }
 
-const PLAY = { push: host => pushToDrag(host, { velocity: false }), velocity: host => pushToDrag(host, { velocity: true }), mirror: mirrorToDrag }
+const PLAY = { push: (host, ga) => pushToDrag(host, { velocity: false, ga }), velocity: (host, ga) => pushToDrag(host, { velocity: true, ga }), mirror: mirrorToDrag }
 
-function fillLessons(memory) {
-  for (const host of document.querySelectorAll('[data-play]')) PLAY[host.dataset.play](host)
+function fillLessons(memory, ga) {
+  for (const host of document.querySelectorAll('[data-play]')) PLAY[host.dataset.play](host, ga)
   for (const host of document.querySelectorAll('[data-hand]')) handWork(host, HANDS[host.dataset.hand], host.dataset.hand, memory)
   for (const host of document.querySelectorAll('[data-ask]')) prediction(host, { id: host.dataset.ask, ...ASKED[host.dataset.ask] }, memory)
 }
@@ -2086,7 +2094,7 @@ async function boot() {
 // ---- The lessons, the sources, and the way back ----
 const last = kept.last
 for (const code of document.querySelectorAll('code')) setFormula(code, code.textContent)
-fillLessons(memory)
+fillLessons(memory, compile(LIFE))
 explainSymbols($('bubble'))
 $('ordinary').textContent = ORDINARY
 $('algebra').textContent = $('source').textContent.split('// ==== ')[1].replace(/^.*\n/, '').trim()
