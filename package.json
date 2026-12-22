@@ -1,6 +1,6 @@
 {
   "dependencies": {
-    "sergey": "^0.0.13"
+    "marked": "18.4.2"
   },
   "name": "maxeonyx-website",
   "version": "1.1.0",
@@ -11,7 +11,7 @@
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "build": "sergey --root=./src/ --imports=imports --content=content --exclude=content --output=../public/",
-    "dev": "sergey --root=./src/ --imports=imports --content=content --exclude=content --output=../public/ --watch"
+    "build": "node build.mjs",
+    "dev": "node build.mjs --serve"
   }
 }
