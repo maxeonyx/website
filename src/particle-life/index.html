@@ -1664,12 +1664,21 @@ async function openDish({ stage, controls, panel, world, broke }) {
   ring.setAttribute('aria-label', 'The ring. Drag it through the rods, or use the arrow keys.')
   let card = await openCard().catch(() => undefined)
   let ga, algebra, radius, rods, engine, canvas, chosen, picked
-  let stopped = calm.matches, near = false, looping = false, busy = false, owed = 0, last = 0, frames = 0
+  let stopped = calm.matches, near = false, looping = false, owed = 0, last = 0, frames = 0
   const paddle = { at: [0, 0], to: [0, 0] }
+
+  // Whatever waits for the engine takes its turn, so nothing hears back from a dish that has been replaced.
+  let queue = Promise.resolve(), waiting = 0
+  function inTurn(f) {
+    waiting++
+    const mine = queue.then(f).finally(() => { waiting-- })
+    queue = mine.catch(() => {}) // whoever asked hears of it, and the next one still gets a turn
+    return mine
+  }
 
   // ---- Engines ----
   async function build() {
-    engine?.close()
+    engine?.close(); engine = undefined
     canvas?.remove()
     canvas = Object.assign(document.createElement('canvas'), { className: 'whole' })
     canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `A round dish of ${rods.length} two-coloured rods, moving.`)
@@ -1687,7 +1696,7 @@ async function openDish({ stage, controls, panel, world, broke }) {
   }
   const gone = device => Promise.race([device.lost.then(() => true), new Promise(ok => setTimeout(ok, 100, false))])
   // If the card is taken away, the same rods carry on on the processor.
-  card?.lost.then(({ reason }) => { if (reason !== 'destroyed') { card = undefined; busy = false; build().then(go) } })
+  card?.lost.then(({ reason }) => { if (reason !== 'destroyed') { card = undefined; inTurn(build).then(go) } })
 
   function fit() {
     const size = Math.round(stage.clientWidth * Math.min(2, devicePixelRatio))
@@ -1704,29 +1713,25 @@ async function openDish({ stage, controls, panel, world, broke }) {
     looping = true; last = performance.now(); owed = 0
     requestAnimationFrame(frame)
   }
-  async function frame(now) {
+  function frame(now) {
     if (!running()) { looping = false; return }
     requestAnimationFrame(frame)
     owed = Math.min(owed + (now - last) / 1000, 3 * DT); last = now
     const steps = Math.round(owed / DT)
-    if (busy || steps < 1) return
+    if (waiting > 0 || steps < 1) return
     owed -= steps * DT
-    await advance(steps)
+    inTurn(() => advance(steps))
   }
   async function advance(steps) {
-    busy = true
-    try {
-      engine.step(steps, { ...world, paddle: movePaddle(steps * DT) })
-      if (chosen === undefined) engine.draw()
-      await engine.caughtUp()
-      if (chosen !== undefined || ++frames % 60 === 0) await look()
-    } finally { busy = false }
+    engine.step(steps, { ...world, paddle: movePaddle(steps * DT) })
+    if (chosen === undefined) engine.draw()
+    await engine.caughtUp()
+    if (chosen !== undefined || ++frames % 60 === 0) await look()
   }
   // Fetches the rods. A rule can throw them out of the world, and then the last good ones go back.
   async function look() {
     const now = await engine.read()
-    if (now.some(({ M, J }) => ![...M, ...J].every(Number.isFinite))) { engine.write(rods); setStopped(true); broke(); return }
-    rods = now
+    if (now.some(({ M, J }) => ![...M, ...J].every(Number.isFinite))) { engine.write(rods); setStopped(true); broke() } else rods = now
     if (chosen !== undefined) tell()
   }
   document.addEventListener('visibilitychange', go)
@@ -1801,7 +1806,11 @@ async function openDish({ stage, controls, panel, world, broke }) {
   })
 
   // The rod nearest a place, however far off, or only one within `within` of it.
-  async function choose([x, y], within = Infinity) {
+  async function choose(place, within) {
+    const from = await inTurn(() => pick(place, within))
+    if (from !== undefined) await magnifier.play(0.7, t => fly(from, t * t * (3 - 2 * t)))
+  }
+  async function pick([x, y], within = Infinity) {
     await look()
     const far = rods.map(r => { const [u, v] = middleOf(r); return Math.hypot(u - x, v - y) }), nearest = far.indexOf(Math.min(...far))
     if (far[nearest] > within) return
@@ -1809,13 +1818,14 @@ async function openDish({ stage, controls, panel, world, broke }) {
     chosen = nearest; picked = undefined
     lens.hidden = false; for (const at of [stage, controls.parentElement]) at.classList.add('close')
     buttons(); tell()
-    const from = fresh ? { reach: radius + EDGE, at: [0, 0] } : { reach: CLOSE, at: [...eye.at] }
-    await magnifier.play(0.7, t => {
-      const s = t * t * (3 - 2 * t), to = middleOf(rods[chosen] ?? rods[nearest])
-      eye.reach = from.reach * (CLOSE / from.reach) ** s
-      const shift = fresh ? (from.reach - eye.reach) / (from.reach - CLOSE) : s
-      eye.at = to.map((v, k) => from.at[k] + (v - from.at[k]) * shift)
-    })
+    return fresh ? { reach: radius + EDGE, at: [0, 0] } : { reach: CLOSE, at: [...eye.at] }
+  }
+  // Part of the way from what was in view to the chosen rod.
+  function fly(from, s) {
+    if (chosen === undefined) return
+    eye.reach = from.reach * (CLOSE / from.reach) ** s
+    const shift = from.reach > CLOSE ? (from.reach - eye.reach) / (from.reach - CLOSE) : s
+    eye.at = middleOf(rods[chosen]).map((v, k) => from.at[k] + (v - from.at[k]) * shift)
   }
   function leave() {
     magnifier.stop(); chosen = undefined; picked = undefined
@@ -1858,12 +1868,12 @@ async function openDish({ stage, controls, panel, world, broke }) {
 
   // ---- Buttons ----
   const row = controls.appendChild(Object.assign(document.createElement('div'), { className: 'buttons' }))
-  function setStopped(now) { stopped = now; if (chosen !== undefined) look(); buttons(); go() }
+  function setStopped(now) { stopped = now; if (chosen !== undefined) inTurn(look); buttons(); go() }
   function buttons() {
     row.replaceChildren(
       button(stopped ? 'Go' : 'Stop', 'main', () => setStopped(!stopped)),
-      ...(stopped ? [button('One step', 'quiet', () => { if (!busy) advance(1) })] : []),
-      ...(chosen === undefined ? [button('Look at one rod', 'quiet', () => choose(paddle.to))] : [button('Back to the dish', 'quiet', leave)]),
+      ...(stopped ? [button('One step', 'quiet', () => inTurn(() => advance(1)))] : []),
+      ...(chosen === undefined ? [button('Look at one rod', 'quiet', () => choose(paddle.to))] : [button('Back to the dish', 'quiet', () => inTurn(leave))]),
     )
   }
 
@@ -1874,17 +1884,19 @@ async function openDish({ stage, controls, panel, world, broke }) {
     get algebra() { return algebra },
     // Whether it can be seen, and so should move.
     seen(now) { near = now; go() },
-    async setProgram(text) {
-      ga = compile(text); algebra = write(read(text), 'wgsl').join('\n\n')
-      if (engine !== undefined) { await look(); await build(); if (chosen !== undefined) tell() }
-    },
-    async setCount(count) {
+    setProgram: text => inTurn(async () => {
+      const next = { ga: compile(text), algebra: write(read(text), 'wgsl').join('\n\n') }
+      if (engine !== undefined) await look()
+      ;({ ga, algebra } = next)
+      if (engine !== undefined) { await build(); if (chosen !== undefined) tell() }
+    }),
+    setCount: count => inTurn(async () => {
       if (chosen !== undefined) leave()
       radius = radiusFor(count); rods = scatter(ga, count, Math.random)
       paddle.at = paddle.to = [radius * 0.55, -radius * 0.55]
       await build(); place(); go()
-    },
-    ruleChanged() { if (chosen !== undefined) look() },
+    }),
+    ruleChanged() { if (chosen !== undefined) inTurn(look) },
   }
   await dish.setProgram(world.program)
   await dish.setCount(world.count(card !== undefined))
