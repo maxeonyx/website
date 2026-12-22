@@ -409,7 +409,7 @@ function parse(text, functions) {
   let at = 0
   const next = () => list[at]?.type
   const take = type => {
-    if (next() !== type) throw new Error(`I expected “${type}” ${list[at] ? `before “${list[at].text}”` : 'at the end'} in “${text.trim()}”`)
+    if (next() !== type) throw new Error(`“${text.trim()}” needs ${type === 'name' ? 'something more' : `a “${type}”`} ${list[at] ? `before “${list[at].text}”` : 'at the end'}`)
     return list[at++]
   }
   const inside = (open, close) => { take(open); const x = sum(); take(close); return x }
@@ -1700,9 +1700,11 @@ async function openDish({ stage, controls, panel, world, broke }) {
 
   function fit() {
     const size = Math.round(stage.clientWidth * Math.min(2, devicePixelRatio))
-    if (size === 0 || canvas === undefined || canvas.width === size) return
+    if (size === 0 || canvas === undefined) return
+    place()
+    if (canvas.width === size) return
     canvas.width = canvas.height = size
-    if (engine !== undefined) { engine.draw(); place() }
+    engine?.draw()
   }
   new ResizeObserver(fit).observe(stage)
 
@@ -1728,10 +1730,12 @@ async function openDish({ stage, controls, panel, world, broke }) {
     await engine.caughtUp()
     if (chosen !== undefined || ++frames % 60 === 0) await look()
   }
-  // Fetches the rods. A rule can throw them out of the world, and then the last good ones go back.
+  // Still a pose, with cos² + sin² = 1, and still somewhere near the dish. A comparison with NaN is false.
+  const sound = ({ M, J }) => Math.abs(M[0] ** 2 + M[3] ** 2 - 1) < 0.01 && Math.hypot(M[1], M[2]) < 2 * radius && Math.hypot(...J) < 1e6
+  // Fetches the rods. A rule can throw them out of the world, and then the last sound ones go back.
   async function look() {
     const now = await engine.read()
-    if (now.some(({ M, J }) => ![...M, ...J].every(Number.isFinite))) { engine.write(rods); setStopped(true); broke() } else rods = now
+    if (!now.every(sound)) { engine.write(rods); setStopped(true); broke() } else rods = now
     if (chosen !== undefined) tell()
   }
   document.addEventListener('visibilitychange', go)
@@ -2007,13 +2011,12 @@ function programEditor(host, { original, world, use }) {
     if (!original.includes(from)) throw new Error(`“${name}” no longer fits the program`)
     load(original.replace(from, () => to))
     const at = typed.value.indexOf(to)
-    if (await run()) { said.replaceChildren(...proseOf(says)); typed.focus({ preventScroll: true }); typed.setSelectionRange(at, at + to.length) }
+    if (await run()) { said.replaceChildren(prose(says)); typed.focus({ preventScroll: true }); typed.setSelectionRange(at, at + to.length) }
   }))
   edits.append(button('Put it back', 'quiet', async () => { load(original); await run(); said.replaceChildren() }))
   load(good)
   return { back: async () => { const was = typed.value; load(original); await run(); said.replaceChildren('That threw the rods out of the world, so here is the program as it was.'); return was } }
 }
-const proseOf = text => text.split('`').map((bit, i) => { if (i % 2 === 0) return bit; const s = document.createElement('span'); return setFormula(s, bit) })
 
 // One line of the program: comments quiet, headings with their kinds coloured, formulas as everywhere else.
 function coloured(line) {
