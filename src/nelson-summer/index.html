@@ -277,9 +277,9 @@ void main(){ vec2 u = q*.5+.5; float az = u.x*2.*PI, v = clamp((u.y-.0039)/.9922
   o = vec4(c,1); }`;
 
 const GROUND_V = COMMON + `
-uniform mat3 uCam; uniform vec2 uProj; uniform int uCol, uStep, uRow; out vec3 v;
+uniform mat3 uCam; uniform vec2 uProj; uniform int uCol, uStep, uRing; out vec3 v;
 float radius(float i){ return i < 160. ? 40.*exp(2.99573*i/160.) : i < 1160. ? 800.*exp(2.862201*(i-160.)/1000.) : 14000.*exp(2.929312*(i-1160.)/376.); }
-void main(){ int c = uCol + (gl_InstanceID + (gl_VertexID&1))*uStep, w = min((gl_VertexID>>1)*uRow, 1535);
+void main(){ int c = uCol + (gl_InstanceID + (gl_VertexID&1))*uStep, w = uRing + (gl_VertexID>>1);
   float az = float(c)*2.*PI/4096., r = radius(float(w)), h = texelFetch(tH, ivec2(((c%4096)+4096)%4096, w), 0).r;
   vec3 p = uCam*vec3(r*sin(az), r*cos(az), h - r*r/(2.*RE) - uEye); // camera space: right, up, forward
   gl_Position = vec4(p.x*uProj.x, p.y*uProj.y, (log(r/39.)/8.85*2.-1.)*p.z, p.z); v = vec3(float(c), float(w), h); }`;
@@ -294,9 +294,9 @@ void main(){ vec2 u = (v.xy+.5)/vec2(4096,1536); float r = radius(v.y);
   a = vec4(sqrt(texture(tC,u).rgb), textureLod(tW,u,0.).r); b = vec4(log(r), v.z, n.xy); }`;
 
 const LIT_F = COMMON + AIR + `
-in vec2 q; out vec4 o; uniform sampler2D tA, tB; uniform mat3 uCam; uniform vec2 uProj; uniform float uPix;
+in vec2 q; out vec4 o; uniform sampler2D tA, tB; uniform mat3 uCam; uniform vec2 uProj; uniform float uPix, uTop; // uTop: the highest ground there is
 float shade(vec2 p, float z, vec3 l){ if (l.z < -.03) return 0.; vec2 h = normalize(l.xy); float k = l.z/length(l.xy), s = max(12.,length(p)*.004), m = 1.;
-  for (int i=0;i<38;i++){ vec2 x = p+h*s; float r = length(x); if (r > 2.5e5) break; float g = bed(x) - r*r/(2.*RE); m = min(m, (z + 1. + s*k - g)/(s*.009)+.5); if (m <= 0.) return 0.; s *= 1.27; } return smoothstep(0.,1.,m); }
+  for (int i=0;i<38;i++){ if (s*(k-.0045) > uTop-z) break; vec2 x = p+h*s; float r = length(x); if (r > 2.5e5) break; float g = bed(x) - r*r/(2.*RE); m = min(m, (z + 1. + s*k - g)/(s*.009)+.5); if (m <= 0.) return 0.; s *= 1.27; } return smoothstep(0.,1.,m); }
 void main(){ ivec2 i = ivec2(gl_FragCoord.xy); vec4 b = texelFetch(tB,i,0); if (b.x == 0.) { o = vec4(0); return; }
   vec4 a = texelFetch(tA,i,0); vec3 alb = a.rgb*a.rgb; float r = exp(b.x); vec3 n = vec3(b.zw, sqrt(max(0.,1.-dot(b.zw,b.zw))));
   vec3 d = normalize(vec3(q.x/uProj.x, q.y/uProj.y, 1.)*uCam); vec2 p = normalize(d.xy)*r; float z = b.y - r*r/(2.*RE);
@@ -397,6 +397,7 @@ void main(){ vec2 p = gl_FragCoord.xy; vec3 m = at(p); const vec3 L = vec3(.3,.6
   if (mx-mn > .045 && mx-mn > mx*.12 && uDark < .5) { vec2 g = vec2(-((la+lb)-(lc+ld)), (la+lc)-(lb+ld)); g = clamp(g/(min(abs(g.x),abs(g.y))+.02),-5.,5.); vec3 A = .5*(at(p+g*-.1667)+at(p+g*.1667)), B = A*.5+.25*(at(p-g*.5)+at(p+g*.5)); float lB = dot(B,L); m = lB < mn || lB > mx ? A : B; }
   m += (hash(p)-.5)/255.*1.6; o = vec4(m,1); }`;
 
+const ringR = i => i < 160 ? 40 * Math.exp(Math.log(20) * i / 160) : i < 1160 ? 800 * Math.exp(Math.log(17.5) * (i - 160) / 1000) : 14000 * Math.exp(Math.log(262 / 14) * (i - 1160) / 376); // metres out to each ring of ground
 function makeScene(canvas, data) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: false });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) return null;
@@ -431,6 +432,12 @@ function makeScene(canvas, data) {
   let cur; const use = (pr, tgt) => { cur = pr; gl.useProgram(pr.p); gl.bindFramebuffer(gl.FRAMEBUFFER, tgt?.f ?? null); gl.viewport(0, 0, tgt?.w ?? W, tgt?.h ?? HH); };
   const set = o => { let unit = 0; for (const k in o) { const l = cur.u[k], v = o[k]; if (!l) continue; if (v instanceof WebGLTexture) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(T2, v); gl.uniform1i(l, unit++); } else if (typeof v === 'number') gl.uniform1f(l, v); else if (v.length === 9) gl.uniformMatrix3fv(l, false, v); else gl[`uniform${v.length}fv`](l, v); } };
   const tri = () => { gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  const low = new Float32Array(1536).fill(1e9), high = new Float32Array(1536).fill(-1e9); data.height.forEach((h, i) => { const r = i >> 12; if (h < low[r]) low[r] = h; if (h > high[r]) high[r] = h; });
+  const uTop = Math.max(...high);
+  // the first and last ring of ground that can lie between the lowest and highest line of sight
+  const rings = (sp, cp, vf, proj, pitch, eye) => { const slope = (x, y) => { const z = (y * cp + sp) / Math.hypot(1, x, y); return z / Math.sqrt(1 - z * z); }, x = 1 / proj[0], y = 1 / proj[1];
+    const top = pitch + vf > 1.57 ? 1e9 : Math.max(slope(0, y), slope(x, y)), foot = pitch - vf < -1.57 ? -1e9 : Math.min(slope(0, -y), slope(x, -y)), at = (h, r) => (h - r * r / 2 / 7323000 - eye) / r; let a = -1, b = -1;
+    for (let i = 0; i < 1535; i++) { const r = ringR(i), q = ringR(i + 1); if (Math.max(at(high[i], r), at(high[i + 1], q)) >= foot && Math.min(at(low[i], r), at(low[i + 1], q)) <= top) { if (a < 0) a = i; b = i + 1; } } return [a, b]; };
   let last = {};
   const cols = m => [m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]]; // rows to GL columns
   return {
@@ -442,12 +449,12 @@ function makeScene(canvas, data) {
       const vk = [yaw, pitch, fov, eye, W, HH].join(), tk = s.key + eye;
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
       if (last.vk !== vk) { use(P.ground, G); gl.enable(gl.DEPTH_TEST); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [1]); set(all);
-        // the columns this view can see; looking well up or down it can see behind itself
-        const hf = Math.atan(1 / proj[0]), vf = fov / 2, steep = Math.abs(pitch) + vf, half = steep > 1.35 ? Math.PI : Math.min(Math.PI, Math.atan(Math.tan(hf) / Math.max(Math.cos(Math.min(steep, 1.5)), .05)) + .03);
+        // the directions this view can see; looking well up or down it can see behind itself
+        const hf = Math.atan(1 / proj[0]), vf = fov / 2, ahead = cp - Math.abs(sp) / proj[1], half = ahead < .02 ? Math.PI : Math.atan(1 / proj[0] / ahead) + .03;
         const step = W / (2 * hf) * (2 * Math.PI / 4096) < .8 ? 2 : 1, a0 = Math.floor((yaw - half) / (2 * Math.PI) * 4096), n = Math.ceil(2 * half / (2 * Math.PI) * 4096 / step);
-        gl.uniform1i(cur.u.uCol, a0); gl.uniform1i(cur.u.uStep, step); gl.uniform1i(cur.u.uRow, 1); gl.bindVertexArray(empty); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 1536 * 2, n); gl.disable(gl.DEPTH_TEST); }
+        gl.uniform1i(cur.u.uCol, a0); gl.uniform1i(cur.u.uStep, step); const [r0, r1] = rings(sp, cp, vf, proj, pitch, eye); gl.uniform1i(cur.u.uRing, r0); gl.bindVertexArray(empty); if (r1 > r0) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (r1 - r0 + 1) * 2, n); gl.disable(gl.DEPTH_TEST); }
       if (last.tk !== tk) { use(P.sky, skyT); set({ ...all, tSky: 0 }); tri(); }
-      if (last.vk !== vk || last.tk !== tk) { use(P.lit, L); set({ ...all, tA: G.t[0], tB: G.t[1] }); tri(); }
+      if (last.vk !== vk || last.tk !== tk) { use(P.lit, L); set({ ...all, uTop, tA: G.t[0], tB: G.t[1] }); tri(); }
       last = { vk, tk };
       use(P.frame, F); set({ ...all, tB: G.t[1], tL: L.t[0], tMilk, tMoon, uStars: cols(s.toStars), uMoonAx: s.moonAxes.flat(), uMoonR: s.moonR, uMoonSun: s.moonSun, uSunC: s.sunC, uMoonC: s.moonC, uSunDisc: s.disc, uStarI: s.starI * .11 }); tri();
       gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -462,8 +469,8 @@ function makeScene(canvas, data) {
   };
 }
 
-return { makeScene }; })();
-const { SITE, sun, moon, planets, horizon, precession, mul, refraction, riseSet, root } = _a, { makeScene } = _s;
+return { makeScene, ringR }; })();
+const { SITE, sun, moon, planets, horizon, precession, mul, refraction, riseSet, root } = _a, { makeScene, ringR } = _s;
 
 
 
@@ -477,7 +484,6 @@ const raw = id => { const s = $('#' + id).textContent.trim(); if (Uint8Array.fro
 const gun = async id => new Uint8Array(await new Response(new Blob([raw(id)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const img = id => createImageBitmap(new Blob([raw(id)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 const INFO = JSON.parse($('#info').textContent), A = 4096, R = 1536;
-const ringR = i => i < 160 ? 40 * Math.exp(Math.log(20) * i / 160) : i < 1160 ? 800 * Math.exp(Math.log(17.5) * (i - 160) / 1000) : 14000 * Math.exp(Math.log(262 / 14) * (i - 1160) / 376);
 function heights(b) { const n = A * R, h = new Float32Array(n); for (let r = 0; r < R; r++) { const q = Math.max(.02, ringR(r) * 1e-4); let v = 0; for (let a = 0; a < A; a++) { const i = r * A + a, z = b[i] | b[i + n] << 8; v += (z >> 1) ^ -(z & 1); h[i] = v * q; } } return h; }
 
 // ---- the tide: LINZ's highs and lows, joined by the curve LINZ gives for in-between times
