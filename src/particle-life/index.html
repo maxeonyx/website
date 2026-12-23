@@ -21,7 +21,7 @@ button { font: 500 17px/1 Jost, Symbols, Futura, sans-serif; color: inherit; cur
 
 /* The page is one screen: words, a picture, and the way on */
 body { overflow: hidden }
-#app { height: 100svh; display: grid; grid-template: minmax(0, 1fr) auto / 410px minmax(0, 1fr) }
+#app { height: 100svh; display: grid; grid-template: minmax(0, 1fr) auto / min(410px, 50%) minmax(0, 1fr) }
 .caption { grid-area: 1 / 1; overflow-y: auto; overscroll-behavior: contain; padding: 34px 30px 24px; display: grid; gap: 20px; align-content: start; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
 .caption, nav { background: var(--raised) }
 nav { grid-area: 2 / 1; padding: 6px 30px max(20px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto 1fr auto; gap: 8px; justify-items: center }
@@ -129,7 +129,13 @@ h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-cont
 summary { cursor: pointer; font-weight: 500; min-height: 44px; padding-top: 8px }
 details pre { overflow: auto; margin-top: 12px; padding: 16px; background: var(--ground); border-radius: 14px }
 
-@media (max-width: 760px) {
+/* A phone on its side has no height to spare, and an upright one no width */
+@media (max-height: 500px) {
+  .caption { padding: 16px 20px } h1 { font-size: 27px } #says { font-size: 18px; margin-top: 6px } body { font-size: 18px }
+  nav { padding: 4px 20px max(8px, env(safe-area-inset-bottom)); grid-template-columns: auto 1fr auto auto; align-items: center }
+  #where { grid-area: 1 / 2 } #back { grid-area: 1 / 1 }
+}
+@media (max-width: 760px) and (orientation: portrait) {
   body { font-size: 18px }
   #app { grid-template: 46svh minmax(0, 1fr) auto / minmax(0, 1fr) }
   #stage { grid-area: 1 / 1 }
@@ -561,7 +567,7 @@ const only = (kind, all) => KINDS[kind].map(slot => all[SLOTS.indexOf(slot)])
 // And for each colour by itself:
 //   share: how many of it there are.  swim: how hard it pushes itself forward.
 //   nose: how far ahead of its middle a pull takes hold (behind it, below 0).
-const TINTS = { tomato: '#ff5d3f', gold: '#ffc22e', blue: '#2ba2f0', green: '#43c878', violet: '#b07cff', slate: '#a9b7c4' }
+const TINTS = { tomato: '#ff5d3f', gold: '#ffc22e', blue: '#2ba2f0', green: '#3ccf8c', violet: '#b07cff', slate: '#a9b7c4' }
 
 // A hand reaches less far than two bodies sit apart, so that no hand is held twice, and bodies are harder than a hold is strong, so that
 // none are pulled on top of each other.
@@ -1073,7 +1079,8 @@ function line(w, [a, b, c], { name, colour = LINE, width = 2.5, alpha = 1 } = {}
   tag(w, [x + way[1] * 18, y - way[0] * 18], name, colour)
 }
 
-// A point [e20, e01, e12]. One on the horizon, or out of the picture, shows as an arrow at the edge.
+// A point [e20, e01, e12]. One on the horizon, or out of the picture, shows as an arrow at the edge. The horizon's points are the same
+// both ways, so those show at the top, clear of the words.
 function point(w, [x, y, weight], { name, colour = POINT } = {}) {
   const { ctx } = w, far = Math.abs(weight) < 1e-6
   const [u, v] = far ? [Infinity, Infinity] : w.at([x / weight, y / weight])
@@ -1083,7 +1090,7 @@ function point(w, [x, y, weight], { name, colour = POINT } = {}) {
     if (name !== undefined) tag(w, [u + 18, v - 16], name, colour)
     return
   }
-  const way = far ? [x, -y] : [u - w.wide / 2, v - w.high / 2], long = Math.hypot(...way)
+  const way = far ? (y < 0 ? [-x, y] : [x, -y]) : [u - w.wide / 2, v - w.high / 2], long = Math.hypot(...way)
   if (long < 1e-9) return
   const [dx, dy] = way.map(d => d / long), most = Math.min((w.wide / 2 - 12) / Math.max(1e-9, Math.abs(dx)), (w.high / 2 - 12) / Math.max(1e-9, Math.abs(dy)))
   const tip = [w.wide / 2 + dx * most, w.high / 2 + dy * most]
@@ -1126,6 +1133,7 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
     card = device && await dishOnCard(device, canvas, { algebra, shader, most: MOST }).catch(error => { console.warn(error) })
     limit = card === undefined ? 350 : MOST
     if (card === undefined) { byHand = drawByHand(canvas); processor = dishOnProcessor(algebra, []) }
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'The dish, and all that lives in it')
     host.prepend(canvas)
     new ResizeObserver(() => { measure(); show() }).observe(canvas)
     new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) go() }).observe(canvas)
@@ -1809,6 +1817,7 @@ function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begi
     row.append(button('Ask me again', 'quiet', start), ...after)
     reply.append(row)
     if (free !== undefined) free.hidden = false
+    if (!quick && reply.getBoundingClientRect().bottom > host.parentElement.getBoundingClientRect().bottom) reply.scrollIntoView({ block: 'start' })
   }
   function start() {
     if (free !== undefined) free.hidden = true
