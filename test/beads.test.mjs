@@ -136,24 +136,22 @@ test('a spark on an open string is caught by tying the ends', () => {
   assert.equal(inFlight(net), 2);
 });
 
-test('two loops that share a stretch boil until they are solid light, in bounded work', () => {
+test('a wild net boils until it is solid light, in bounded work, however short the touches', () => {
   let updates = 0, busiest = 0, fullest = 0;
   const net = createNet(() => { updates++; });
   const { pick, random } = randomFrom(7);
   const beads = Array.from({ length: 40 }, (_, i) => net.add(glass.bead(COLOURS[i % 5])));
-  for (let i = 1; i < beads.length; i++) net.tie(beads[i - 1], beads[i], 0.16 + 0.08 * Math.floor(random() * 6));
-  while (net.threads.size < 64) net.tie(pick(beads), pick(beads), 0.16 + 0.08 * Math.floor(random() * 6));
-  beads.slice(0, 5).forEach(net.touch);
+  for (let i = 1; i < beads.length; i++) net.tie(beads[i - 1], beads[i], 0.16 + 0.4 * random());
+  while (net.threads.size < 64) net.tie(pick(beads), pick(beads), 0.16 + 0.4 * random());
+  beads.slice(0, 5).forEach(bead => press(net, bead, 0.001));
   for (let i = 0; i < 6000; i++) {
     updates = 0;
     net.run(net.now + 0.01);
-    if (i === TAP * 100) beads.slice(0, 5).forEach(net.lift);
     busiest = Math.max(busiest, updates);
     fullest = Math.max(fullest, inFlight(net));
   }
-  console.log({ busiest, fullest });
-  assert.ok(busiest < 200, `${busiest} updates in 10 ms`);
-  assert.ok(fullest < 3000, `${fullest} words in flight`);
+  assert.ok(busiest < 250, `${busiest} updates in 10 ms`);
+  assert.ok(fullest < 6000, `${fullest} words in flight`);
   assert.deepEqual(lights(net), Array(40).fill(31));
   assert.equal(inFlight(net), 0);
 });
