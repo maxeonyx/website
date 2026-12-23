@@ -22,7 +22,7 @@ button { font: 500 17px/1 Jost, Symbols, Futura, sans-serif; color: inherit; cur
 /* The page is one screen: words, a picture, and the way on */
 body { overflow: hidden }
 #app { height: 100svh; display: grid; grid-template: minmax(0, 1fr) auto / min(410px, 50%) minmax(0, 1fr) }
-.caption { grid-area: 1 / 1; overflow-y: auto; overscroll-behavior: contain; padding: 34px 30px 24px; display: grid; gap: 20px; align-content: start; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
+.caption { grid-area: 1 / 1; overflow-y: auto; overscroll-behavior: contain; padding: 34px 30px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; scrollbar-width: thin; scrollbar-color: var(--rule) transparent }
 .caption, nav { background: var(--raised) }
 nav { grid-area: 2 / 1; padding: 6px 30px max(20px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: auto 1fr auto; gap: 8px; justify-items: center }
 #stage { grid-area: 1 / 2 / 3 / 3; position: relative; overflow: hidden }
@@ -47,7 +47,7 @@ p { text-wrap: pretty }
 .quiet[aria-pressed=true] { background: var(--ink); color: var(--ground) }
 .main { background: var(--lit); border-color: var(--lit); color: var(--ground) }
 .strong { border-color: var(--ink) }
-.below, .reply, .who, .seat, .free { display: grid; gap: 12px; align-content: start; justify-items: start }
+.below, .reply, .who, .seat, .free { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; justify-items: start }
 .below > :not(button), .free > :not(button) { width: 100% }
 h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-content: space-between; align-items: baseline }
 .how { font-size: 16px; font-weight: 400; color: var(--quiet); text-underline-offset: 4px; padding: 12px 0 }
@@ -567,12 +567,20 @@ const only = (kind, all) => KINDS[kind].map(slot => all[SLOTS.indexOf(slot)])
 // And for each colour by itself:
 //   share: how many of it there are.  swim: how hard it pushes itself forward.
 //   nose: how far ahead of its middle a pull takes hold (behind it, below 0).
+
 const TINTS = { tomato: '#ff5d3f', gold: '#ffc22e', blue: '#2ba2f0', green: '#3ccf8c', violet: '#b07cff', slate: '#a9b7c4' }
 
 // A hand reaches less far than two bodies sit apart, so that no hand is held twice, and bodies are harder than a hold is strong, so that
 // none are pulled on top of each other.
 const COMMON = { jitter: 1, drag: 4, hard: 200, clasp: 130, reach: 1.7, room: 16, dot: 1, speed: 2 }
 const PLAIN = { jitter: 0, drag: 8, hard: 60, room: 7, dot: 0.7 }
+
+// How far each number goes. The dials stop there, and so does a world from outside.
+const to = (least, most) => ({ least, most })
+const RANGE = {
+  speed: to(0, 5), jitter: to(0, 6), drag: to(0.5, 15), hard: to(10, 400), clasp: to(0, 200), reach: to(0.5, 3), room: to(4, 40), dot: to(0.3, 1.3), count: to(200, 4000),
+  swim: to(0, 15), nose: to(-1, 1), share: to(0.1, 5), pull: to(-15, 15), place: to(-3, 3),
+}
 
 const kinds = (...list) => ['tomato', 'gold', 'blue', 'green'].map((colour, i) => ({ colour, share: list[i][0], swim: list[i][1], nose: list[i][2] }))
 
@@ -594,6 +602,27 @@ const PRESETS = [
     pull: [[-1, -3.4, 3.9, -9.8], [7.3, 4.1, -8.2, 10.9], [-6.8, -5.8, -0.9, 7.5], [0.3, 2.4, 7.6, 4.3]] },
 ]
 
+const SURPRISE = { name: 'Surprise', says: 'Nobody has seen this one.' }
+
+// A world from a link, or from last time, which can say anything at all. A number too big or small becomes the nearest that will do, one
+// that is missing is the usual, and what isn't a world gives undefined. Its words are always ours.
+function worldFrom(text) {
+  let given
+  try { given = JSON.parse(text) } catch { return undefined }
+  const colours = given?.species
+  if (!Array.isArray(colours) || colours.length === 0 || colours.length > COLOURS || colours.some(s => !Object.hasOwn(TINTS, s?.colour))) return undefined
+  const number = (v, key, otherwise) => (typeof v === 'number' ? Math.min(RANGE[key].most, Math.max(RANGE[key].least, v)) : otherwise)
+  const seat = s => (Array.isArray(s) && s.length === 3 && s.every(Number.isFinite) ? [number(s[0], 'place'), number(s[1], 'place'), s[2] - 360 * Math.round(s[2] / 360)] : null)
+  const table = (rows, square) => colours.map((_, a) => colours.map((_, b) => square(rows?.[a]?.[b])))
+  const { name, says } = PRESETS.find(p => p.name === given.name) ?? SURPRISE
+  return {
+    name, says, ...Object.fromEntries(Object.entries(COMMON).map(([key, usual]) => [key, number(given[key], key, usual)])),
+    ...(typeof given.count === 'number' ? { count: Math.round(number(given.count, 'count')) } : {}),
+    species: colours.map(({ colour, share, swim, nose }) => ({ colour, share: number(share, 'share', 1), swim: number(swim, 'swim', 0), nose: number(nose, 'nose', 0) })),
+    pull: table(given.pull, v => number(v, 'pull', 0)), seat: table(given.seat, seat),
+  }
+}
+
 // A world nobody has seen: three colours that link up, as a snake or a skin, and one that they chase.
 function surprise(random = Math.random) {
   const from = (a, b) => +(a + (b - a) * random()).toFixed(1), one = (...list) => list[Math.floor(random() * list.length)]
@@ -601,7 +630,7 @@ function surprise(random = Math.random) {
   const order = one([1, 2, 0], [1, 2, 0], [0, 1, 2], [1, 0, 2]) // who holds whom: all three in turn, each its own kind, or two and one
   const swim = skin ? from(0.5, 3) : from(6, 12), flees = -from(2, 8)
   return {
-    name: 'Surprise', says: 'Nobody has seen this one.', hard: 300, clasp: from(80, 180),
+    ...SURPRISE, hard: 300, clasp: from(80, 180),
     species: kinds([1, swim, skin ? -1 : 1], [1, swim, skin ? -1 : 1], [1, swim, skin ? -1 : 1], [1.3, one(0, 0, from(3, 8)), 1]),
     pull: [0, 1, 2].map(a => [0, 1, 2].map(b => (a === b && !skin ? -8 : one(0, 0, from(-4, 4)))).concat(from(3, 9))).concat([[flees, flees, one(flees, from(2, 8)), from(3, 6)]]),
     seat: [0, 1, 2].map(a => [0, 1, 2, 3].map(b => (b === order[a] ? seat(turn) : null))).concat([[null, null, null, null]]),
@@ -656,6 +685,8 @@ function palmsOf(algebra, w, k) {
   return all.filter(([x, y], i) => all.findIndex(([u, v]) => Math.hypot(x - u, y - v) < 0.1) === i).slice(0, PALMS)
 }
 const PALMS = 6
+// How far out from its middle a body is drawn.
+const spanOf = (palms, swim) => Math.max(1.9, 0.9 + 0.08 * swim, ...palms.map(([x, y]) => Math.hypot(x, y) + 0.5))
 
 const scattered = (algebra, [w, h], random = Math.random) => ({ M: algebra.put(random() * w, random() * h, random() * TAU), J: [0, 0, 0] })
 
@@ -732,7 +763,7 @@ function dishOnProcessor(algebra, bodies, random = Math.random) {
 const SINC = 'fn sinc(x: f32) -> f32 { return select(sin(x) / x, 1 - x * x / 6 * (1 - x * x / 20 * (1 - x * x / 42)), abs(x) < 0.5); }' // cards differ on sin(x) near zero
 
 const shared = shader => `
-struct Colour { tint: vec4f, swim: f32, nose: f32, palms: f32, spare: f32 }
+struct Colour { tint: vec4f, swim: f32, nose: f32, palms: f32, span: f32 }
 struct Rule { R: vec4f, L: vec4f, pull: f32, right: f32, left: f32, spare: f32 } // of one colour towards another: two hands, the pull, and whether each hand holds
 struct World {
   size: vec2f, drag: f32, jitter: f32, hard: f32, clasp: f32, reach: f32, dot: f32,
@@ -835,7 +866,7 @@ fn corner(v: u32, i: u32, reach: f32) -> Corner {
   let P = place(body.M, vec3f(own, 1)).xy + copy;
   return Corner(vec4f(P / world.size * 2 - 1, 0, 1), own, body.colour);
 }
-@vertex fn body_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Corner { return corner(v, i, 1.9 * world.dot); }
+@vertex fn body_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Corner { return corner(v, i, world.colours[bodies[i / 4].colour].span * world.dot); }
 @vertex fn glow_corner(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Corner { return corner(v, i, 5 * world.dot); }
 
 fn blend(a: f32, b: f32) -> f32 { let h = max(0.25 - abs(a - b), 0) / 0.25; return min(a, b) - h * h * 0.0625; }
@@ -935,7 +966,7 @@ async function dishOnCard(device, canvas, { algebra, shader, most }) {
     // The dials. It costs nothing to set them every frame.
     set(w, size, tints, finger) {
       const pad = (list, length) => [...list, ...Array(length - list.length).fill(0)]
-      const palms = w.species.map((_, k) => palmsOf(algebra, w, k)), own = w.species.flatMap((s, k) => [...tints[k], 1, s.swim, s.nose, palms[k].length, 0])
+      const palms = w.species.map((_, k) => palmsOf(algebra, w, k)), own = w.species.flatMap((s, k) => [...tints[k], 1, s.swim, s.nose, palms[k].length, spanOf(palms[k], s.swim)])
       const rules = Array.from({ length: COLOURS * COLOURS }, (_, k) => { const a = Math.floor(k / COLOURS), b = k % COLOURS, seat = w.seat[a]?.[b] ?? null, { R, L } = hands(algebra, seat); return [...R, ...L, w.pull[a]?.[b] ?? 0, +(seat !== null), +((w.seat[b]?.[a] ?? null) !== null), 0] })
       device.queue.writeBuffer(worldBuffer, 0, new Float32Array([
         ...size, w.drag, w.jitter, w.hard, w.clasp, w.reach, w.dot,
@@ -993,10 +1024,10 @@ function limb([x, y], thick, thin) {
   return `M${at(-nx * thick, -ny * thick)}L${at(x - nx * thin, y - ny * thin)}A${thin} ${thin} 0 0 1 ${at(x + nx * thin, y + ny * thin)}L${at(nx * thick, ny * thick)}A${thick} ${thick} 0 0 1 ${at(-nx * thick, -ny * thick)}Z`
 }
 function lookOf(algebra, w, k) {
-  const { colour, swim, nose } = w.species[k]
-  const limbs = palmsOf(algebra, w, k).filter(([x, y]) => Math.hypot(x, y) > 0.1).map(([x, y]) => limb([x, -y], 0.42, 0.42))
+  const { colour, swim, nose } = w.species[k], palms = palmsOf(algebra, w, k)
+  const limbs = palms.filter(([x, y]) => Math.hypot(x, y) > 0.1).map(([x, y]) => limb([x, -y], 0.42, 0.42))
   if (swim > 0) limbs.push(limb([0, 0.7 + 0.08 * swim], 0.7, 0.1))
-  return { tint: TINTS[colour], nose, lit: limbs.length > 0, outline: ['M-.8 0A.8 .8 0 1 1 .8 0A.8 .8 0 1 1 -.8 0Z', ...limbs].join('') }
+  return { tint: TINTS[colour], nose, span: spanOf(palms, swim), lit: limbs.length > 0, outline: ['M-.8 0A.8 .8 0 1 1 .8 0A.8 .8 0 1 1 -.8 0Z', ...limbs].join('') }
 }
 // Fills one in, where the picture's frame is the body's own.
 function paintLook(ctx, { outline, tint, nose, lit }) {
@@ -1100,43 +1131,53 @@ function point(w, [x, y, weight], { name, colour = POINT } = {}) {
 // ==== dish.js ====
 // Runs one dish: keeps time, watches the screen, and passes the dials to whichever engine this device has.
 
-const MOST = 4000, FEWEST = 200
+const { least: FEWEST, most: MOST } = RANGE.count, MOST_BY_HAND = 350
 const FINGER = { k: 14, r: 9 }
 // The first minute of a new world goes by fast, so that you see it build itself, or unseen if it is to stand still. A slow device sees less of it.
 const RUSH = 60, PATIENCE = 4000, HURRY = 24
 
 const hex = tint => [1, 3, 5].map(i => parseInt(tint.slice(i, i + 2), 16) / 255)
 
+// Filling in outlines is slow without a card, so each colour is filled in once, and stamped from then on.
+function stampOf(look, scale) {
+  const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d'), half = Math.ceil(look.span * scale)
+  canvas.width = canvas.height = 2 * half
+  ctx.setTransform(scale, 0, 0, scale, half, half)
+  paintLook(ctx, look)
+  return { canvas, half: half / scale }
+}
 function drawByHand(canvas) {
   const ctx = canvas.getContext('2d')
+  let made, stamps
   return (bodies, w, [wide, high], algebra) => {
-    const scale = canvas.width / wide
+    const scale = canvas.width / wide, looks = w.species.map((_, k) => lookOf(algebra, w, k)), wanted = JSON.stringify([scale, w.dot, looks])
+    if (wanted !== made) { made = wanted; stamps = looks.map(look => stampOf(look, 2 * scale * w.dot)) }
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    const looks = w.species.map((_, k) => lookOf(algebra, w, k))
     bodies.forEach(({ M }, i) => {
-      const [x, y] = algebra.place(M, [0, 0, 1])
-      for (const ox of x < 2 ? [0, wide] : x > wide - 2 ? [0, -wide] : [0]) for (const oy of y < 2 ? [0, high] : y > high - 2 ? [0, -high] : [0]) {
+      const [x, y] = algebra.place(M, [0, 0, 1]), k = colourOf(i, w), { half } = stamps[k], far = looks[k].span * w.dot
+      for (const ox of x < far ? [0, wide] : x > wide - far ? [0, -wide] : [0]) for (const oy of y < far ? [0, high] : y > high - far ? [0, -high] : [0]) {
         const [cx, cy] = [x + ox, y + oy], [ux, uy] = algebra.place(M, [0, 1, 1]).map((v, k) => v - [x, y][k])
         ctx.setTransform(uy * scale * w.dot, ux * scale * w.dot, -ux * scale * w.dot, uy * scale * w.dot, cx * scale, canvas.height - cy * scale)
-        paintLook(ctx, looks[colourOf(i, w)])
+        ctx.drawImage(stamps[k].canvas, -half, -half, 2 * half, 2 * half)
       }
     })
   }
 }
 
 async function openDish(host, algebra, shader, given, { playing = true } = {}) {
-  let canvas, card, byHand, processor, limit
+  let canvas, card, byHand, processor, most, able // the most bodies this engine can have, and the most it keeps up with
+  let ready = false // not while one engine gives way to another
   async function engine(device) {
+    ready = false
     canvas?.remove(); card?.close(); processor = undefined
     canvas = Object.assign(document.createElement('canvas'), { className: 'whole' })
     card = device && await dishOnCard(device, canvas, { algebra, shader, most: MOST }).catch(error => { console.warn(error) })
-    limit = card === undefined ? 350 : MOST
+    most = able = card === undefined ? MOST_BY_HAND : MOST
     if (card === undefined) { byHand = drawByHand(canvas); processor = dishOnProcessor(algebra, []) }
     canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'The dish, and all that lives in it')
     host.prepend(canvas)
-    new ResizeObserver(() => { measure(); show() }).observe(canvas)
-    new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) go() }).observe(canvas)
+    ready = true
   }
 
   let w = whole(given), size = [100, 100], count = 0, finger
@@ -1147,11 +1188,11 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
   const fits = () => { const { clientWidth: x, clientHeight: y } = canvas, px = x < 700 ? 5.4 : 6.6; return Math.round((x * y) / (px * px * 16)) }
 
   function measure() {
-    if (canvas.clientWidth === 0) return // out of sight
+    if (!ready || canvas.clientWidth === 0) return // or out of sight
     const ratio = Math.min(devicePixelRatio, 2)
     canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio)); canvas.height = Math.max(1, Math.round(canvas.clientHeight * ratio))
     const before = count
-    count = Math.max(FEWEST, Math.min(limit, w.count ?? fits()))
+    count = Math.max(FEWEST, w.count === undefined ? Math.min(able, fits()) : Math.min(most, w.count))
     size = sizeOf(w, count, canvas.width / canvas.height)
     if (count > before) add(before, count)
     else if (count < before) { processor?.bodies.splice(count); card?.keep(count) }
@@ -1162,7 +1203,7 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
     processor.bodies.push(...more)
   }
   const show = () => {
-    if (count === 0) return
+    if (!ready || count === 0) return
     if (card === undefined) return byHand(processor.bodies, w, size, algebra)
     card.set(w, size, tints(), finger)
     card.draw()
@@ -1171,7 +1212,7 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
   function frame(now) {
     const passed = Math.min(0.05, (now - (last ?? now)) / 1000)
     asked = false; last = undefined
-    if ((!playing && rush <= 0) || !seen) return
+    if (!ready || (!playing && rush <= 0) || !seen) return
     last = now
     go()
     const hurry = rush > 0
@@ -1183,39 +1224,42 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
     if (card !== undefined) {
       card.set(w, size, tints(), finger)
       if (steps > 0) card.step(steps)
+      done += steps
       if (playing || rush <= steps * DT) card.draw()
       inFlight++
       card.caughtUp().then(() => { inFlight-- })
     } else {
       const until = performance.now() + 14
-      for (let i = 0; i < steps && (i === 0 || performance.now() < until); i++) processor.step(w, size, finger)
+      for (let i = 0; i < steps && (i === 0 || performance.now() < until); i++) { processor.step(w, size, finger); done++ }
       if (playing || rush <= steps * DT) show()
     }
-    if (hurry) rush = now - begun > PATIENCE ? 0 : rush - steps * DT
-    else keepUp(steps)
+    if (hurry) rush = now - begun > PATIENCE ? 0 : rush - steps * DT, done = 0
+    else keepUp()
   }
   // A device that falls behind gets fewer bodies in a smaller world, unless their number was chosen.
-  function keepUp(steps) {
-    done += steps
+  function keepUp() {
     if (wanted < 300) return
-    if (done < 0.7 * wanted && w.count === undefined && count > FEWEST) { limit = Math.round(count * 0.75); measure() }
+    if (done < 0.7 * wanted && w.count === undefined && count > FEWEST) { able = Math.round(count * 0.75); measure() }
     wanted = done = 0
   }
   const go = () => { if (!asked) { asked = true; requestAnimationFrame(frame) } }
 
   let device = await openCard().catch(() => undefined)
-  device?.lost.then(() => { device = undefined; count = 0; return engine().then(go) })
+  device?.lost.then(() => { device = undefined; count = 0; return engine().then(() => { measure(); show(); go() }) })
   await engine(device)
+  // The canvas changes with the engine, but where it goes doesn't.
+  new ResizeObserver(() => { measure(); show() }).observe(host)
+  new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; if (seen) go() }).observe(host)
 
   return {
     get canvas() { return canvas }, get onCard() { return card !== undefined },
-    get world() { return w }, get count() { return count }, get playing() { return playing }, get size() { return size },
+    get world() { return w }, get count() { return count }, get most() { return most }, get playing() { return playing }, get size() { return size },
     // New dials for the same bodies.
     set(next) {
       const kinds = JSON.stringify(w.species.map(k => k.share))
       w = whole(next)
       measure()
-      if (JSON.stringify(w.species.map(k => k.share)) !== kinds) card?.recolour(w)
+      if (JSON.stringify(w.species.map(k => k.share)) !== kinds && ready) card?.recolour(w)
       if (!playing) show()
     },
     restart(next = w) {
@@ -1225,7 +1269,9 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
       go()
     },
     async scramble() {
+      if (!ready) return
       const now = card === undefined ? processor.bodies : await card.read()
+      if (now.length !== count) return // a restart overtook it
       const turned = now.map(({ M }) => { const [x, y] = algebra.place(M, [0, 0, 1]); return { M: algebra.put(x, y, Math.random() * 2 * Math.PI), J: [0, 0, 0] } })
       if (card === undefined) processor.bodies.splice(0, Infinity, ...turned); else card.write(turned, w)
       rush = 0
@@ -1233,8 +1279,8 @@ async function openDish(host, algebra, shader, given, { playing = true } = {}) {
     },
     play(on) { playing = on; rush = 0; go() },
     step(times = 1) { if (card === undefined) for (let i = 0; i < times; i++) processor.step(w, size, finger); else { card.set(w, size, tints(), finger); card.step(times) } show() },
-    // A new program for the same world.
-    async law(...program) { [algebra, shader] = program; count = 0; await engine(device); this.restart() },
+    // A new program for the same world. Says whether the card took it, if there is one.
+    async law(...program) { [algebra, shader] = program; count = 0; await engine(device); this.restart(); return device === undefined || card !== undefined },
     // Where a finger is pressing, in the world, or nowhere.
     press(at) { finger = at === undefined ? undefined : { P: [at[0] * size[0], (1 - at[1]) * size[1], 1], ...FINGER } },
     read: () => (card === undefined ? Promise.resolve(processor.bodies) : card.read()),
@@ -1261,10 +1307,10 @@ function dial(name, { least, most, by, get, set, show = v => +v.toFixed(2) }) {
 
 // Keys and dragging for anything that isn't a plain slider. `drag` hears how far the pointer has gone, in pixels, since it was pressed.
 function handle(element, { press = () => {}, drag, done = () => {}, keys }) {
-  let from
-  element.addEventListener('pointerdown', e => { if (e.button > 0) return; element.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; press(e); e.preventDefault(); element.focus({ preventScroll: true }) })
-  element.addEventListener('pointermove', e => { if (from !== undefined) drag(e.clientX - from[0], e.clientY - from[1], e) })
-  for (const end of ['pointerup', 'pointercancel']) element.addEventListener(end, () => { if (from !== undefined) { from = undefined; done() } })
+  let from, finger // the first to press has it, until that one lets go
+  element.addEventListener('pointerdown', e => { if (e.button > 0 || from !== undefined) return; finger = e.pointerId; element.setPointerCapture(finger); from = [e.clientX, e.clientY]; press(e); e.preventDefault(); element.focus({ preventScroll: true }) })
+  element.addEventListener('pointermove', e => { if (from !== undefined && e.pointerId === finger) drag(e.clientX - from[0], e.clientY - from[1], e) })
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(end, e => { if (from !== undefined && e.pointerId === finger) { from = undefined; done() } })
   element.addEventListener('keydown', e => {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
     if (way === undefined) return
@@ -1286,8 +1332,8 @@ function table(world, square) {
 }
 
 // How much each colour likes each. A filled dot pulls, a ring shoves, and size is strength. The one in hand is said in words.
-function likes(world, changed, { most = 15, first = [0, world.species.length - 1], wanted = [] } = {}) {
-  const says = make('p', 'says')
+function likes(world, changed, { first = [0, world.species.length - 1], wanted = [] } = {}) {
+  const says = make('p', 'says'), { most } = RANGE.pull
   const words = (a, b, v = world.pull[a][b]) => `${capital(nameOf(world, a))} ${v > 0 ? 'likes' : v < 0 ? 'can’t stand' : 'doesn’t notice'} ${nameOf(world, b)}${v === 0 ? '' : `: ${signed(v)}`}`
   function square(a, b) {
     const box = make('div', 'cell', { tabIndex: 0 }), mark = make('i'), number = make('span'), tint = TINTS[world.species[b].colour]
@@ -1343,16 +1389,17 @@ function seatPad(algebra, world, a, b, changed) {
   const seat = () => world.seat[a][b], who = capital(nameOf(world, a)), whom = a === b ? 'the next one' : nameOf(world, b)
   const at = ([x, y]) => [`${((x + 4.5) / 9) * 100}%`, `${((4.5 - y) / 9) * 100}%`]
   const nose = ([x, y, turn], far = 1.9) => { const θ = (turn * Math.PI) / 180; return [x + far * Math.sin(θ), y + far * Math.cos(θ)] }
+  let picture = make('i')
+  pad.append(picture, ghost, turner)
   function settle() {
-    const held = document.activeElement
-    pad.replaceChildren(seatPicture(algebra, world, a, b, 4.5), ghost, turner)
-    if (held === ghost || held === turner) held.focus({ preventScroll: true })
+    const drawn = seatPicture(algebra, world, a, b, 4.5)
+    picture.replaceWith(drawn); picture = drawn // and leave the handles be, since a pointer loses one that is taken out
     ;[ghost.style.left, ghost.style.top] = at(seat()); [turner.style.left, turner.style.top] = at(nose(seat()))
     says.textContent = `${who} wants ${whom} ${seatWords(seat())}.`
     ghost.setAttribute('aria-label', `${says.textContent} Arrow keys move it.`)
     turner.setAttribute('aria-label', `${says.textContent} Arrow keys turn it.`)
   }
-  const put = (x, y, turn) => { world.seat[a][b] = [+clamp(x, -3, 3).toFixed(1), +clamp(y, -3, 3).toFixed(1), ((Math.round(turn) + 540) % 360) - 180]; settle(); changed() }
+  const put = (x, y, turn) => { world.seat[a][b] = [...[x, y].map(v => +clamp(v, RANGE.place.least, RANGE.place.most).toFixed(1)), ((Math.round(turn) + 540) % 360) - 180]; settle(); changed() }
   const unit = () => pad.clientWidth / 9
   const near = v => (Math.abs(v - 2 * Math.round(v / 2)) < 0.15 ? 2 * Math.round(v / 2) : v)
   let held
@@ -1389,14 +1436,14 @@ function seats(algebra, world, changed, { first, wanted = [] } = {}) {
 }
 
 const EVERYWHERE = [
-  ['Speed', 'speed', { least: 0, most: 5, by: 0.1 }],
-  ['Jitter', 'jitter', { least: 0, most: 6, by: 0.1 }],
-  ['Drag', 'drag', { least: 0.5, most: 15, by: 0.1 }],
-  ['Hardness', 'hard', { least: 10, most: 400, by: 5 }],
-  ['Grip', 'clasp', { least: 0, most: 200, by: 5 }],
-  ['Arm’s length', 'reach', { least: 0.5, most: 3, by: 0.1 }],
-  ['Room for each', 'room', { least: 4, most: 40, by: 0.5 }],
-  ['Drawn size', 'dot', { least: 0.3, most: 1.3, by: 0.05 }],
+  ['Speed', 'speed', 0.1],
+  ['Jitter', 'jitter', 0.1],
+  ['Drag', 'drag', 0.1],
+  ['Hardness', 'hard', 5],
+  ['Grip', 'clasp', 5],
+  ['Arm’s length', 'reach', 0.1],
+  ['Room for each', 'room', 0.5],
+  ['Drawn size', 'dot', 0.05],
 ]
 
 // Every number there is. A heading leads back to the step that explains it.
@@ -1412,8 +1459,8 @@ function panel(host, { algebra, dish, changed }) {
       tabs.append(tab)
     })
     if (species.length < COLOURS) { const more = button('+', 'swatch more', add); more.setAttribute('aria-label', 'Add a colour'); tabs.append(more) }
-    const own = make('div', 'dials'), slider = (name, key, options) => dial(name, { ...options, get: () => me[key], set: v => { me[key] = v; changed() } })
-    own.append(slider('Swims', 'swim', { least: 0, most: 15, by: 0.1 }), slider('Pulled by its front', 'nose', { least: -1, most: 1, by: 0.1 }), slider('How many', 'share', { least: 0.1, most: 5, by: 0.1 }))
+    const own = make('div', 'dials'), slider = (name, key) => dial(name, { ...RANGE[key], by: 0.1, get: () => me[key], set: v => { me[key] = v; changed() } })
+    own.append(slider('Swims', 'swim'), slider('Pulled by its front', 'nose'), slider('How many', 'share'))
     return [tabs, own, ...(species.length > 1 ? [button(`Remove ${nameOf(world, chosen)}`, 'quiet', remove)] : [])]
   }
   function add() {
@@ -1431,8 +1478,8 @@ function panel(host, { algebra, dish, changed }) {
   function draw() {
     const everywhere = make('div', 'dials two')
     everywhere.append(
-      ...EVERYWHERE.map(([name, key, options]) => dial(name, { ...options, get: () => world[key], set: v => { world[key] = v; changed() } })),
-      dial('Bodies', { least: 200, most: dish.onCard ? 4000 : 800, by: 50, get: () => world.count ?? dish.count, set: v => { world.count = v; changed() }, show: v => v }),
+      ...EVERYWHERE.map(([name, key, by]) => dial(name, { ...RANGE[key], by, get: () => world[key], set: v => { world[key] = v; changed() } })),
+      dial('Bodies', { least: RANGE.count.least, most: dish.most, by: 50, get: () => dish.count, set: v => { world.count = v; changed() }, show: v => v }),
     )
     host.replaceChildren(heading('Who likes whom', 'table'), likes(world, changed), heading('Who holds whom', 'seat'), seats(algebra, world, changed), heading('Each colour', 'swim'), ...colours(), heading('Everywhere'), everywhere)
   }
@@ -1559,29 +1606,36 @@ const stay = p => p
 // How a motion turns things, in degrees clockwise.
 const turnOf = R => { const [s, , , c] = only('motor', R); return 2 * Math.atan2(Math.sign(s || 1) * c, Math.abs(s)) / DEGREE }
 
-// How many times T goes before everything is back where it was.
-function ringOf(T) {
-  let M = T
-  for (let n = 1; n <= 120; n++) {
-    const [s, x, y, c] = only('motor', M)
-    if (Math.abs(Math.abs(s) - 1) < 1e-4 && Math.hypot(x, y, c) < 0.02) return n
-    M = work('T M', { T, M })
-  }
-  return undefined
+// How many times something goes, moving to `at` and turning by whole degrees each time, before it is back where it was. A slide never is.
+function ringOf({ at, turn }) {
+  if (turn === 0) return at.every(v => v === 0) ? 1 : undefined
+  let n = 1
+  while ((n * turn) % 360 !== 0) n++
+  return n
 }
+// How far apart two mirrors are, in degrees, when one leans this far from the other. Leaning 120° is leaning 60° the other way.
+const apart = lean => Math.abs((((lean + 90) % 180) + 180) % 180 - 90)
 
 // ==== tank.js ====
-// A few bodies living in a picture. What the picture sees is their whole world, so one that leaves comes in at the other side.
+// A few bodies living in a picture. A body by itself has what the picture sees for its whole world, so if it leaves, it comes in at the other
+// side. Several have room not to meet twice.
 
 const FASTEST = 14
 // `start` says where they are, from the middle: { at, turn }. `holds` names the ones a hand can take, and `throws` lets it throw them.
 // `under` and `over` draw more, given the window and where the bodies are.
 function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = false, handles = [], under = () => {}, over = () => {}, label, still = false, done = () => {} }) {
-  const { put, then, place } = algebra, bodies = [], life = dishOnProcessor(algebra, bodies)
+  const { put, then, place, carry } = algebra, bodies = [], life = dishOnProcessor(algebra, bodies)
   let size, grip
   const at = i => place(bodies[i].M, [0, 0, 1]).slice(0, 2)
   const add = ({ at: [x, y], turn = 0 }) => { bodies.push({ M: put(size[0] / 2 + x, size[1] / 2 + y, turn * DEGREE), J: [0, 0, 0] }) }
   const reset = (from = start) => { bodies.splice(0); from.forEach(add); grip = undefined }
+  // A picture that changes shape keeps its middle, and everybody where they were from it.
+  function resize(next) {
+    const by = put(...[0, 1].map(k => (next[k] - (size ?? next)[k]) / 2), 0)
+    size = next
+    bodies.forEach(({ M, J }, i) => { bodies[i] = { M: then(by, M), J: carry(by, J) } })
+    if (grip !== undefined) grip.M = bodies[grip.i].M
+  }
   // The push that sets a body going this fast.
   function fling(i, [vx, vy]) {
     const [x, y] = at(i), slow = Math.min(1, FASTEST / Math.max(1e-6, Math.hypot(vx, vy)))
@@ -1590,7 +1644,7 @@ function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = 
   }
   const f = figure(host, {
     reach, label, pausable: true,
-    centre(wide, high) { size = bigEnough(wide, high); if (bodies.length === 0) reset(); return size.map(v => v / 2) },
+    centre(wide, high) { resize(start.length > 1 ? bigEnough(wide, high) : [wide, high]); if (bodies.length === 0) reset(); return size.map(v => v / 2) },
     handles: [...Object.entries(holds).map(([i, name]) => ({
       name, where: () => at(i), shown: () => i < bodies.length,
       move(to) {
@@ -1636,7 +1690,7 @@ const NAMES = {
   X: ['motion', 'The thing being moved. A thing is made of letters too, which is why a mirror goes on both sides: a point comes out a point.'],
   m: ['line', 'A mirror, which is a line.'], n: ['line', 'Another mirror.'], F: ['line', 'A push, which is a line.'], L: ['line', 'The line through both hands.'],
   G: ['point', 'Your left hand: a point.'], H: ['point', 'My right hand: a point.'], P: ['point', 'A point.'],
-  R: ['motion', 'A turn: two mirrors multiplied.'], T: ['motion', 'A motion. Here it takes one body to the next.'],
+  R: ['motion', 'A turn: two mirrors multiplied.'], T: ['motion', 'A motion: two mirrors multiplied. As a seat, it takes one body to the next.'],
 }
 const MARKS = {
   '~': 'The same letters backwards: ~(e1 e2) = e2 e1. It makes the right half of a sandwich from the left.',
@@ -1709,9 +1763,9 @@ function explainSymbols(bubble) {
     if (s === null || s === undefined || s.closest('button') !== null) return hide()
     bubble.textContent = s.dataset.says
     bubble.hidden = false
-    const { left, bottom, width } = s.getBoundingClientRect(), wide = bubble.offsetWidth
+    const { left, top, bottom, width } = s.getBoundingClientRect(), wide = bubble.offsetWidth, high = bubble.offsetHeight
     bubble.style.left = `${Math.max(8, Math.min(innerWidth - wide - 8, left + width / 2 - wide / 2)) + scrollX}px`
-    bubble.style.top = `${bottom + 8 + scrollY}px`
+    bubble.style.top = `${(bottom + 8 + high > innerHeight ? top - 8 - high : bottom + 8) + scrollY}px`
   })
   document.addEventListener('keydown', e => { if (e.key === 'Escape') hide() })
 }
@@ -1863,7 +1917,7 @@ const UNSEEN = [
   {
     say: '`R` is as much of 1 as of `e12`: as much leaving alone as half turning.', shows: 'R X ~R', motion: 'R', things: { R: work('e^(90° e12/2)') },
     start: [0, 3], from: { at: [-2.5, -2], turn: 0 }, hint: '1 leaves it alone, and `e12` turns it by 180°.',
-    wrong: { half: ['e^(45° e12/2)', 'Look at the two ends: 1 turns it by 0°, and `e12` by 180°.'], whole: ['e12', 'That is all `e12` and none of 1.'], back: ['~R', 'The right amount, the wrong way: `e12` turns clockwise.'] },
+    wrong: { half: ['e^(45° e12/2)', 'Look at the two ends: 1 turns it by 0°, and `e12` by 180°.'], whole: ['e12', 'That is all `e12` and none of 1.'], back: ['~R', 'The right amount, the wrong way. Some 1 and some `e12` is a clockwise turn.'] },
     why: 'Half way between 0° and 180°: a quarter turn. `R = 0.71 + 0.71e12`.',
   },
 ]
@@ -2063,7 +2117,7 @@ function journey({ algebra, dish, everything }) {
       why: 'The mirrors are 30° apart, and it turns by 60°, always twice. Multiply the two mirrors and you hold the whole turn: `R = m e1`. On the other side go the same letters backwards, `~R`. Now lean the mirror.',
       free: set => [{ name: 'The mirror m', angle: () => set.lean, turn: lean => { set.lean = lean }, where: () => [3.6 * Math.sin(set.lean * DEGREE), 3.6 * Math.cos(set.lean * DEGREE)], move: ([x, y]) => { set.lean = settleTurn(Math.atan2(x, y) / DEGREE) } }],
       shows: () => 'R X ~R',
-      says: ({ lean }, R) => `${degrees(lean)} apart, turned ${degrees(turnOf(R))}`,
+      says: ({ lean }, R) => `${degrees(apart(lean))} apart, turned ${degrees(turnOf(R))}`,
     })
   }
   function sideBySide(screen) {
@@ -2106,7 +2160,7 @@ function journey({ algebra, dish, everything }) {
       ],
       label: () => `A chain of bodies, each ${g.at.map(v => v.toFixed(1)).join(' across and ')} up from the last and turned ${g.turn} degrees.`,
       draw(w) {
-        const look = redWanting(g), next = as('motor', T()), ring = ringOf(next), home = put(...top, 0), shown = phase === 'free' ? ring ?? 120 : many
+        const look = redWanting(g), next = as('motor', T()), ring = ringOf(g), home = put(...top, 0), shown = phase === 'free' ? Math.min(ring ?? 120, 120) : many
         const poses = [home]
         while (poses.length < shown) poses.push(then(poses.at(-1), T()))
         poses.slice(2).reverse().forEach(M => body(w, through(M), look, { alpha: 0.6 }))
@@ -2190,7 +2244,7 @@ function journey({ algebra, dish, everything }) {
     question(below, {
       id: 'push', say: 'This push goes up, past its right side. It will go up. What else?', picks: ['It turns clockwise', 'It turns anticlockwise', 'Nothing else'], right: clockwise ? 0 : 1,
       replies: { 0: 'Push up on the right side of a book lying on a table, and its top swings left.', 2: 'Only a push through its middle does nothing else.' },
-      why: 'A push has a place as well as a direction, so it is a line, the same kind of thing as a mirror. `e1` pushes up, and `e0` twists clockwise, so the `−e0` here is the turning. The green point is what it turns about.',
+      why: 'A push has a place as well as a direction, so it is a line, the same kind of thing as a mirror. `e1` pushes up, and `e0` twists clockwise, so the `−e0` here is the turning. As it sets off, the green point is what it turns about.',
       begin() { phase = 'asking'; Object.assign(set, structuredClone(START)); M = HOME; pushed = false; left = 0; f.run(false); f.redraw(); f.say() },
       async run({ quick }) { phase = 'free'; if (!quick) go(); f.redraw(); f.say() },
     })
@@ -2288,7 +2342,7 @@ function editor({ box, painted, says, run, back }, original, use) {
       if (missing !== undefined) throw new Error(`The dish needs the heading “${missing}” as it was`)
       const algebra = compile(box.value), shader = write(read(box.value), 'wgsl').join('\n')
       says.textContent = ''
-      await use(algebra, shader)
+      if (!await use(algebra, shader)) says.textContent = 'The graphics card can’t run this one, so it runs without, with fewer bodies.'
     } catch (error) { says.textContent = `${error.message}. The dish still runs the last one that worked.` }
   }
   box.addEventListener('input', paint)
@@ -2324,21 +2378,24 @@ $('dish').addEventListener('pointerdown', e => { if (e.target === dish.canvas) {
 $('dish').addEventListener('pointermove', e => { if (e.target === dish.canvas && e.buttons > 0) press(e) })
 for (const end of ['pointerup', 'pointercancel']) $('dish').addEventListener(end, () => dish.press(undefined))
 
-// ---- The world with everything open: a link's, or the one kept from last time, or the first ----
+// ---- The world with everything open: a link's, or the one stored from last time, or the first ----
 
 const fresh = given => whole(structuredClone({ ...COMMON, ...given }))
 const KEY = 'particle-life-yours'
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(world)) } catch { /* a private window */ } }
-function worldIn(json) { try { const w = fresh(JSON.parse(json())); return w.species.length > 0 ? w : undefined } catch { return undefined } }
-let world = worldIn(() => localStorage.getItem(KEY)) ?? fresh(PRESETS[0])
-const dials = panel($('panel'), { algebra, dish, changed: () => { dish.set(world); keep() } })
+const stored = key => { try { return localStorage.getItem(key) } catch { return null } }
+const inAddress = () => { try { return worldFrom(decodeURIComponent(location.hash.slice(1))) } catch { return undefined } } // a % that isn't one
+let world = worldFrom(stored(KEY)) ?? fresh(PRESETS[0])
+// Once a hand has changed it, it isn't the world in the address any more.
+const moveOn = () => { keep(); if (location.hash !== '#all') history.replaceState(null, '', '#all') }
+const dials = panel($('panel'), { algebra, dish, changed: () => { dish.set(world); moveOn() } })
 function choose(next) {
   world = fresh(next); keep()
   retitle('Everything', world.says)
   for (const b of $('worlds').children) b.setAttribute('aria-pressed', b.textContent === world.name)
   fill(world); dials.show(world)
 }
-$('worlds').append(...PRESETS.map(p => button(p.name, 'quiet', () => choose(p))), button('Surprise me', 'quiet strong', () => choose(surprise())))
+$('worlds').append(...PRESETS.map(p => button(p.name, 'quiet', () => { choose(p); moveOn() })), button('Surprise me', 'quiet strong', () => { choose(surprise()); moveOn() }))
 $('restart').addEventListener('click', () => fill(world))
 $('scramble').addEventListener('click', () => dish.scramble())
 $('share').addEventListener('click', async () => {
@@ -2356,20 +2413,20 @@ const retitle = (title, says) => { $('title').textContent = title; $('says').rep
 const fill = world => { $('dish').hidden = false; dish.play(!calm); dish.restart(world); playing() }
 // The way on is quiet while there is something to answer first.
 const waiting = on => $('next').classList.toggle('main', !on)
-const question = (host, q) => ask(host, { ...q, begin() { waiting(true); q.begin() }, async run(how) { await q.run(how); waiting(false) } })
+const question = (host, q) => ask(host, { ...q, begin() { waiting(true); q.begin() }, async run(how) { const asked = now; await q.run(how); if (asked === now) waiting(false) } })
 
 // The address says which step, or carries a whole world.
 function here() {
   const i = STEPS.findIndex(s => `#${s.id}` === location.hash)
   if (i !== -1) return i
-  const given = worldIn(() => decodeURIComponent(location.hash.slice(1)))
+  const given = inAddress()
   if (given === undefined) return 0
   world = given
   return LAST
 }
 // Where he was, for when he comes back.
 const PLACE = 'particle-life-step'
-const place = () => { try { return STEPS.findIndex(s => s.id === localStorage.getItem(PLACE)) } catch { return -1 } }
+const place = () => STEPS.findIndex(s => s.id === stored(PLACE))
 let now
 function show() {
   now = here()
