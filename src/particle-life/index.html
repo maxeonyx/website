@@ -1393,7 +1393,7 @@ function bodyPicture(algebra, world, k, attributes = {}, ghost = false) {
   return group
 }
 
-// Colour a, and the ghost of b where a wants it. After it come the ones that would follow. A thin line runs out of the front of the two.
+// Colour a, and the ghost of b where a wants it. After it come the ones that would follow, once round at the most. A thin line runs out of the front of the two.
 const AHEAD = 1.9
 function seatPicture(algebra, world, a, b, reach) {
   const picture = svg('svg', { viewBox: `${-reach} ${-reach} ${2 * reach} ${2 * reach}`, 'aria-hidden': 'true' })
@@ -1405,7 +1405,11 @@ function seatPicture(algebra, world, a, b, reach) {
   }
   const T = (i, j) => { const [right, ahead, turn] = world.seat[i][j]; return algebra.put(right, ahead, (turn * Math.PI) / 180) }
   const chain = []
-  for (let i = a, j = b, M = [1, 0, 0, 0]; j !== -1 && chain.length < 40; [i, j] = [j, world.seat[j].findIndex(s => s !== null)]) { M = algebra.then(M, T(i, j)); chain.push([j, M]) }
+  for (let i = a, j = b, M = [1, 0, 0, 0], turned = 0; j !== -1 && chain.length < 40; [i, j] = [j, world.seat[j].findIndex(s => s !== null)]) {
+    M = algebra.then(M, T(i, j)); turned += world.seat[i][j][2]
+    if (chain.length > 0 && Math.abs(turned) >= 360) break
+    chain.push([j, M])
+  }
   picture.append(...chain.slice(1).reverse().map(([k, M]) => drawn(k, M, { follows: true })), drawn(a, [1, 0, 0, 0]), drawn(...chain[0], { ghost: true }))
   return picture
 }
