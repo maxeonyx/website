@@ -12,14 +12,14 @@
 html {
   height: 100%;
   background: #050609;
-  color: #72819a;
+  color: #8896ae;
   -webkit-text-size-adjust: none;
   text-size-adjust: none;
   /* How much of the kitchen's light there is, from 0 to 1. */
   --light: 0;
   --lamp: #ffc36b;
   /* The program's 32 across, beside the switch, and 22 down: as big as fits. */
-  --stage: min(90vw, 56dvh);
+  --stage: min(90vw, 48dvh);
   --across: calc(100vw - 170px);
   --down: calc((100dvh - var(--stage) - 18px) / 22);
   --size: clamp(11px, min(var(--across) / 16.6, var(--down) / 1.14), 16px);
@@ -55,7 +55,7 @@ html:not([data-ready]) #kitchen { opacity: 0; }
 #stage button { position: absolute; top: max(4px, env(safe-area-inset-top)); width: 44px; height: 44px; color: #ffffff52; transition: color 0.3s; }
 #stage button:hover { color: #ffffffb0; }
 #stage svg { width: 22px; height: 22px; display: block; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-#mute { right: 4px; }
+#stage #mute { top: auto; bottom: 4px; right: 4px; }
 #mute[aria-pressed="true"] .waves { visibility: hidden; }
 #away { left: 4px; }
 #away .houses { fill: var(--lamp); stroke: none; }
@@ -74,7 +74,7 @@ html:not([data-ready]) #kitchen { opacity: 0; }
 
 /* The program. Until it's run once, you only see as much as has happened. */
 #program { overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 8px 0 14px 16px; }
-#page { position: relative; width: max-content; min-width: 100%; }
+#page { position: relative; width: max-content; min-width: 100%; touch-action: pan-y; }
 #lit, #text { font: inherit; font-variant-ligatures: none; tab-size: 2; white-space: pre; letter-spacing: 0; }
 #lit { pointer-events: none; }
 #text {
@@ -90,14 +90,15 @@ html:not([data-ready]) #kitchen { opacity: 0; }
   outline: none;
   resize: none;
   overflow: hidden;
+  touch-action: inherit;
 }
 #text::selection { background: #ffc36b40; }
 #lit span { opacity: 0; transition: color 0.5s, text-shadow 0.5s, opacity 0.8s; }
 #lit span[data-seen], [data-read] #lit span { opacity: 1; }
-html:not([data-read]) :is(#strikes, #program a) { visibility: hidden; }
+html:not([data-begun]) #page, html:not([data-read]) #program a { visibility: hidden; }
 #lit span[data-lit="been"] { color: #c08a4c; }
 #lit span[data-lit="now"] { color: #ffe2b0; text-shadow: 0 0 12px #ff9b3c99; transition-duration: 0.06s; }
-#lit .aside { color: #5c6679; }
+#lit .aside { color: #68738a; }
 #lit span[data-wrong] { color: #ff8f73; text-decoration: underline wavy #ff5b3c 1px; text-underline-offset: 2px; transition: text-shadow 0.9s; }
 .refused #lit span[data-wrong] { animation: blamed 0.9s; }
 @keyframes blamed { from, 30% { color: #ffe1d8; text-shadow: 0 0 14px #ff5b3c; } }
@@ -107,37 +108,34 @@ html:not([data-read]) :is(#strikes, #program a) { visibility: hidden; }
   top: calc(var(--line) * 1lh);
   width: calc(var(--length) * 1ch);
   height: 1lh;
-  touch-action: pan-y;
+  touch-action: inherit;
 }
-/* As big as a finger. */
-#strikes button::before { content: ""; position: absolute; inset: -0.55lh -1ch -0.55lh -1.2ch; }
 /* The line, in red pencil. */
-#strikes button::after {
-  content: "";
+#strikes b {
   position: absolute;
-  left: 0;
-  top: 0.5lh;
+  left: calc(var(--column) * 1ch);
+  top: calc((var(--row) + 0.5) * 1lh);
   height: 2px;
-  width: calc(var(--drawn, 0) * 100%);
+  width: calc(var(--drawn, 0) * var(--length) * 1ch);
   border-radius: 2px;
   background: #ff7a5c;
   transform: rotate(-0.4deg);
   transform-origin: 0;
 }
-#strikes button[aria-pressed="true"]::after { width: 100%; }
-#strikes .just[aria-pressed="true"]::after { animation: draw 0.24s ease-out; }
-#strikes .just[aria-pressed="false"]::after { animation: rub 0.2s ease-in; }
-@keyframes draw { from { width: calc(var(--from) * 100%); } }
-@keyframes rub { from { width: 100%; } }
+#strikes [aria-pressed="true"] { --drawn: 1; }
+#strikes .just[aria-pressed="true"] b { animation: draw 0.24s ease-out; }
+#strikes .just[aria-pressed="false"] b { animation: rub 0.2s ease-in; }
+@keyframes draw { from { width: calc(var(--from) * var(--length) * 1ch); } }
+@keyframes rub { from { width: calc(var(--length) * 1ch); } }
 /* Somebody else's finger, drawing along it. */
 #strikes i { position: absolute; left: 0; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; background: radial-gradient(#ffd9c8a0, #ff7a5c30 55%, #0000 70%); opacity: 0; }
-#strikes .traced::after { animation: trace 2.6s ease-in-out; }
+#strikes .traced b { animation: trace 2.6s ease-in-out; }
 #strikes .traced i { animation: finger 2.6s ease-in-out; }
-@keyframes trace { from { width: 0; } 55%, to { width: 100%; } 75% { opacity: 1; } to { opacity: 0; } }
+@keyframes trace { from { width: 0; } 55%, to { width: calc(var(--length) * 1ch); } 75% { opacity: 1; } to { opacity: 0; } }
 @keyframes finger { from { left: 0; opacity: 0; } 12% { opacity: 1; } 55%, to { left: 100%; } 55% { opacity: 1; } 68%, to { opacity: 0; } }
 @media (hover: hover) {
-  #strikes button[aria-pressed="false"]:hover::after { width: 100%; opacity: 0.5; }
-  #strikes button[aria-pressed="true"]:hover::after { opacity: 0.4; }
+  #strikes [aria-pressed="false"]:hover b { --drawn: 1; opacity: 0.5; }
+  #strikes [aria-pressed="true"]:hover b { opacity: 0.4; }
 }
 #program a { display: inline-block; margin-top: 18px; color: #64728a; text-decoration: none; }
 #program a:hover { color: var(--lamp); }
@@ -204,7 +202,6 @@ html:not([data-read]) :is(#strikes, #program a) { visibility: hidden; }
 [data-not-later] .make { text-decoration: line-through #ff5b3c 2px; }
 
 @media (max-height: 600px) {
-  html { --stage: min(90vw, 52dvh); }
   #side { gap: 10px; padding-bottom: 12px; }
 }
 @media (min-aspect-ratio: 1/1) {
@@ -230,7 +227,7 @@ html:not([data-read]) :is(#strikes, #program a) { visibility: hidden; }
   #note { width: 100%; font-size: 13px; line-height: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  #strikes .traced::after { width: 100%; animation: blink 2.6s; }
+  #strikes .traced b { --drawn: 1; animation: blink 2.6s; }
   #strikes .traced i, #hint { animation: none; }
   #hint { opacity: 0.4; }
   @keyframes blink { from, to { opacity: 0; } 30%, 60% { opacity: 1; } }
@@ -314,8 +311,14 @@ async function interpreter(bytes) {
       new Uint8Array(wasm.memory.buffer, at, bytes.length).set(bytes)
     }
     const hear = length => JSON.parse(new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, wasm.told(), length)))
-    put(text)
-    const { reads, faults } = hear(wasm.read())
+    let reads = false, faults
+    try {
+      put(text)
+      ;({ reads, faults } = hear(wasm.read()))
+    } catch (error) {
+      console.error(error)
+      faults = [{ message: 'This is more than I can read.', start: 0, end: 0 }]
+    }
     const start = () => {
       const run = wasm.start()
       return {
@@ -349,12 +352,13 @@ const WORDS = {
   'fridge open': { act: house => { house.fridge.on = true } },
   'fridge close': { act: house => { house.fridge.on = false }, until: house => house.fridge.open === 0 },
   'matchbox strike': { act: (house, { id }) => { house.matches.set(id, { at: 0, lit: 0, for: 0, out: false, taken: false }) } },
-  'flame blow-out': { act: (house, { to }) => { house.matches.get(to.id).out = true } },
-  'ring light': { act: (house, { taking }) => { house.ring.on = true; house.matches.get(taking).taken = true } },
+  'flame blow-out': { act: (house, { to }) => { house.match(to.id).out = true } },
+  // Without a flame, it's only gas.
+  'ring light': { act: (house, { taking }) => { house.ring.on = true; house.match(taking).taken = true } },
   'ring off': { act: house => { house.ring.on = false }, until: house => house.ring.flame === 0 && ![...house.matches.values()].some(match => match.taken) },
-  'kettle fill': { until: house => house.water === 1 },
-  'soup warm': { until: house => house.soup === 1 },
-  'milk find': { until: house => house.milk === 1 },
+  'kettle fill': { act: house => { house.again.add('water') }, until: house => house.water === 1 },
+  'soup warm': { act: house => { house.again.add('soup') }, until: house => house.soup === 1 },
+  'milk find': { act: house => { house.again.add('milk') }, until: house => house.milk === 1 },
   sleep: { until: (house, { args }, since) => house.now - since >= Number(args[0]) / 1000 },
   print: { act: (house, { args }) => { house.printed.push(args.join('')) } },
 }
@@ -371,6 +375,8 @@ class House {
   water = 0
   soup = 0
   milk = 0
+  /** Which of those have to be emptied out first, because somebody wants them done afresh. */
+  again = new Set()
   printed = []
   /** What a hand has hold of. It can't shut while it's held. */
   held = new Set()
@@ -405,6 +411,11 @@ class House {
     return this.#answers.splice(0)
   }
 
+  /** It might have burnt out. */
+  match(id) {
+    return this.matches.get(id) ?? {}
+  }
+
   /** A hand turns something the other way. It takes a match to light the ring. */
   turn(name) {
     if (name === 'fuse') this.power = 1 - this.power
@@ -423,6 +434,10 @@ class House {
     if (!ring.on) ring.caught = false
 
     const dark = light.glow === 0
+    for (const name of this.again) {
+      this[name] = toward(this[name], 0, dt / 0.25)
+      if (this[name] === 0) this.again.delete(name)
+    }
     this.water = within(this.water + dt * (tap.open / 8 - (dark && tap.open === 0 ? 1 / 3 : 0)))
     this.soup = within(this.soup + dt * (ring.flame / 11 - (dark && ring.flame === 0 ? 1 / 4 : 0)))
     this.milk = within(this.milk + dt * (fridge.open === 1 ? 1 / 4 : fridge.open === 0 && dark ? -1 : 0))
@@ -477,14 +492,15 @@ class Visit {
     this.house = house
     /** Told where the program is. */
     this.hear = hear
-    this.#run = program.start()
+    this.#run = program
+    this.#run = this.#ask('start')
     this.#listen()
   }
 
   tick(dt) {
     this.house.tick(dt)
     if (this.end) return
-    if (this.#turning) this.#run.turn()
+    if (this.#turning) this.#ask('turn')
     if (this.#turning || this.house.answered) this.#listen()
   }
 
@@ -492,20 +508,33 @@ class Visit {
   stop() {
     this.stopped = true
     if (this.end) return
-    this.#run.stop()
+    this.#ask('stop')
     this.#listen()
   }
 
   /** The power goes. Nobody tidies up, because there's nobody left. */
   kill() {
-    this.#run.kill()
+    this.#ask('kill')
     this.end = { how: 'killed' }
+  }
+
+  /** If the interpreter breaks, that's the end of the program, and the house stays as it was left. */
+  #ask(what, ...rest) {
+    try {
+      return this.#run?.[what](...rest)
+    } catch (error) {
+      console.error(error)
+      this.end = { how: 'failed', message: `The interpreter broke: ${error.message}.` }
+    }
   }
 
   #listen() {
     for (;;) {
-      for (const { id, why } of this.house.answers()) why ? this.#run.failed(id, why) : this.#run.done(id)
-      const { events, end, turning } = this.#run.go()
+      for (const { id, why } of this.house.answers()) why ? this.#ask('failed', id, why) : this.#ask('done', id)
+      if (this.end) return
+      const told = this.#ask('go')
+      if (!told) return
+      const { events, end, turning } = told
       for (const event of events) {
         if (event.is === 'say') this.house.tell(event)
         else if (event.is === 'forget') this.house.forget(event.id)
@@ -659,46 +688,51 @@ return { tokens, Lit }
 })()
 const { strikes } = (() => {
 
-// The `#` goes in the space before the line where there's any, so that striking a line out doesn't move it.
-const STRUCK = /^( *)# ?/
-const strike = (line, column) => column < 2 ? '# ' + line : line.slice(0, column - 2) + '# ' + line.slice(column)
-const back = line => line.replace(STRUCK, (mark, before) => before ? before + '  ' : '')
+// `# ` goes in the space before the line where there's any, so that striking a line out doesn't move it, and `#` where there isn't.
+const STRUCK = /^ *#/
+const strike = (line, column) => column < 2 ? '#' + line : (line.slice(0, column - 2).padEnd(column - 2) + '# ' + line.slice(column)).trimEnd()
+/** `first` is the first line that was struck out along with this one, which says how they were. */
+const back = (line, first) => /^#[^ ]/.test(first) ? line.slice(1) : line.replace(/^( *)# ?/, '$1  ').replace(/^ +$/, '')
 
 /**
- * Every line that could be struck out, or put back: where it is, and what the program is without it, or with it.
- * They're the promises to tidy up: `defer`, and `with`.
+ * Everything that can be struck out, or put back: the lines it's on, what the program is without it, or with it,
+ * and whether it's a promise to tidy up (`defer`, or `with`).
  */
 function strikes(text) {
   const lines = text.split('\n')
-  const rewrite = (from, to, change) => lines.map((line, at) => at >= from && at <= to ? change(line) : line).join('\n')
   const found = []
-  for (const [at, line] of lines.entries()) {
-    const bare = back(line)
-    if (!/^ *(defer|with)\b/.test(bare)) continue
-    const column = bare.search(/\S/)
-    const last = ends(lines, at)
-    if (last === null) continue
-    if (bare !== line) {
-      found.push({ at, column, length: line.trimEnd().length - column, struck: true, text: rewrite(at, last, back) })
-    } else {
-      found.push({ at, column, length: line.trimEnd().length - column, struck: false, text: rewrite(at, last, line => strike(line, column)) })
-    }
+  for (let at = 0; at < lines.length; at++) {
+    const struck = STRUCK.test(lines[at])
+    const bare = struck ? back(lines[at], lines[at]) : lines[at]
+    const column = bare.search(/[^\s})\]]/)
+    const last = ends(lines, at, struck)
+    if (column < 0 || /^\s*[})\]]/.test(bare) || last === null) continue
+    const change = line => struck ? back(line, lines[at]) : strike(line, column)
+    found.push({
+      at, last, struck,
+      promise: /^ *(defer|with)\b/.test(bare),
+      marks: lines.slice(at, last + 1).map(line => {
+        const from = line.search(struck ? /[^\s#]/ : /\S/)
+        return from < 0 ? { from: 0, length: 0 } : { from, length: line.trimEnd().length - from }
+      }),
+      text: lines.map((line, i) => i >= at && i <= last ? change(line) : line).join('\n'),
+    })
+    if (struck) at = last
   }
   return found
 }
 
-/** The line where what starts on line `at` closes its last brace. `null` if it never does. */
-function ends(lines, at) {
-  const struck = STRUCK.test(lines[at])
-  let deep = 0, opened = false
+/** The line where what starts on line `at` has closed all it opened. `null` if it never does. */
+function ends(lines, at, struck) {
+  let deep = 0
   for (let i = at; i < lines.length; i++) {
     if (struck && !STRUCK.test(lines[i])) return null
-    for (const { text, kind } of tokens(struck ? back(lines[i]) : lines[i])) {
+    for (const { text, kind } of tokens(struck ? back(lines[i], lines[at]) : lines[i])) {
       if (kind !== 'mark') continue
-      if (text === '{') { deep++; opened = true }
-      if (text === '}') deep--
+      if ('{(['.includes(text)) deep++
+      if ('})]'.includes(text)) deep--
     }
-    if (opened && deep <= 0) return i
+    if (deep <= 0) return i
   }
   return null
 }
@@ -707,73 +741,130 @@ return { strikes }
 })()
 const { Pencil } = (() => {
 
-/** The lines that can be struck out. A tap does it, or a finger drawn along one. */
+/** Strikes lines out. A finger drawn along any of them does it, and for a promise to tidy up, a tap does too. */
 class Pencil {
-  #element
+  #page
+  #marks
   #write
-  /** The line that's just been changed, which is seen being drawn. */
+  #lines = []
+  /** What's just been changed, which is seen being drawn. */
   #just = null
   #traced = 0
+  /** What a finger's doing. */
+  #stroke = null
 
-  /** `write` is given what the program says afterwards. */
-  constructor(element, write) {
-    this.#element = element
+  /** `page` is what the text's in, and `marks` is over it. `write` is given what the program says afterwards. */
+  constructor(page, marks, write) {
+    this.#page = page
+    this.#marks = marks
     this.#write = write
+    page.addEventListener('pointerdown', event => this.#down(event))
+    page.addEventListener('pointermove', event => this.#move(event))
+    page.addEventListener('pointerup', event => this.#up(event))
+    page.addEventListener('pointercancel', () => this.#lift())
+    // What's been a stroke isn't a tap on the text as well.
+    page.addEventListener('touchend', event => { if (this.#page.dataset.stroked && event.cancelable) event.preventDefault() })
   }
 
   set(words) {
-    this.#element.replaceChildren(...strikes(words).map(line => this.#button(line)))
+    this.#lift()
+    this.#lines = strikes(words)
+    this.#marks.replaceChildren(...this.#lines.filter(line => line.promise || line.struck).map(line => this.#button(line)))
     this.#just = null
   }
 
-  /** Draws along one of the lines and lets it go again, a different one each time. */
+  /** Draws along one of the promises and lets it go again, a different one each time. */
   trace() {
-    const button = this.#element.children[this.#traced++ % this.#element.children.length]
+    const open = this.#marks.querySelectorAll('[aria-pressed="false"]')
+    const button = open[this.#traced++ % open.length]
     button?.classList.add('traced')
-    button?.addEventListener('animationend', () => button.classList.remove('traced'), { once: true })
+    button?.querySelector('i').addEventListener('animationend', () => this.still(), { once: true })
   }
 
-  #button({ at, column, length, struck, text }) {
+  still() {
+    for (const button of this.#marks.querySelectorAll('.traced')) button.classList.remove('traced')
+  }
+
+  #button(line) {
+    const { at, marks, struck } = line
     const button = document.createElement('button')
     button.type = 'button'
     button.setAttribute('aria-pressed', struck)
     button.setAttribute('aria-label', `Strike out line ${at + 1}`)
-    button.style.cssText = `--line: ${at}; --column: ${column}; --length: ${length}`
-    button.append(document.createElement('i'))
+    button.style.cssText = `--line: ${at}; --column: ${marks[0].from}; --length: ${marks[0].length}`
+    button.append(...marks.map(({ from, length }, row) => {
+      const mark = document.createElement('b')
+      mark.style.cssText = `--row: ${row}; --column: ${from - marks[0].from}; --length: ${length}`
+      return mark
+    }), document.createElement('i'))
     if (this.#just?.at === at) {
       button.classList.add('just')
       button.style.setProperty('--from', this.#just.from)
     }
-    const change = from => {
-      this.#just = { at, from }
-      this.#write(text)
-    }
-
-    let from = null, drawn = null
-    button.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return
-      from = event.clientX
-      drawn = null
-    })
-    button.addEventListener('pointermove', event => {
-      if (from === null || struck || drawn === null && Math.abs(event.clientX - from) < 8) return
-      button.setPointerCapture(event.pointerId)
-      const box = button.getBoundingClientRect()
-      drawn = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))
-      button.style.setProperty('--drawn', drawn)
-    })
-    for (const kind of ['pointerup', 'pointercancel']) {
-      button.addEventListener(kind, () => {
-        const done = kind === 'pointerup' && from !== null && (drawn === null || drawn > 0.4)
-        from = null
-        button.style.removeProperty('--drawn')
-        if (done) change(drawn ?? 0)
-      })
-    }
-    button.addEventListener('click', event => {
-      if (event.detail === 0) change(0)
-    })
+    // From a keyboard.
+    button.addEventListener('click', event => { if (event.detail === 0) this.#change(line, 0) })
+    line.button = button
     return button
+  }
+
+  #change(line, from) {
+    this.#just = { at: line.at, from }
+    this.#write(line.text)
+  }
+
+  /** How many lines down a finger is. */
+  #row(event) {
+    return (event.clientY - this.#page.getBoundingClientRect().top) / parseFloat(getComputedStyle(this.#page).lineHeight)
+  }
+
+  #down(event) {
+    this.#lift()
+    this.#page.dataset.stroked = ''
+    const button = event.target.closest('button')
+    // A mouse selects text, unless it's on a promise.
+    if (event.button !== 0 || event.pointerType === 'mouse' && !button) return
+    const row = this.#row(event)
+    const under = this.#lines.find(({ at, last, struck }) => row >= at && row < (struck ? last : at) + 1)
+    // A finger's wider than a line.
+    const near = this.#lines.find(({ at, promise, struck }) => (promise || struck) && Math.abs(row - at - 0.5) < 0.8)
+    this.#stroke = { pointer: event.pointerId, x: event.clientX, under, tapped: under?.promise || under?.struck ? under : near, drawn: null }
+  }
+
+  #move(event) {
+    const stroke = this.#stroke
+    if (stroke?.pointer !== event.pointerId || !stroke.under || stroke.under.struck) return
+    if (stroke.drawn === null && Math.abs(event.clientX - stroke.x) < 8) return
+    const { under } = stroke
+    if (stroke.drawn === null) {
+      this.#page.setPointerCapture(event.pointerId)
+      if (!under.button) this.#marks.append(this.#button(under))
+    }
+    const { left, width } = under.button.getBoundingClientRect()
+    stroke.drawn = Math.min(1, Math.max(0, (event.clientX - left) / width))
+    under.button.style.setProperty('--drawn', stroke.drawn)
+  }
+
+  #up(event) {
+    const { pointer, under, tapped, drawn } = this.#stroke ?? {}
+    if (pointer !== event.pointerId) return
+    this.#lift()
+    if (drawn !== null) this.#page.dataset.stroked = 'yes'
+    if (drawn > 0.4) this.#change(under, drawn)
+    if (drawn !== null || !tapped) return
+    this.#page.dataset.stroked = 'yes'
+    this.#change(tapped, 0)
+  }
+
+  /** The finger's gone, and what it drew goes with it. */
+  #lift() {
+    const { under } = this.#stroke ?? {}
+    this.#stroke = null
+    if (!under?.button) return
+    under.button.style.removeProperty('--drawn')
+    if (!under.promise && !under.struck) {
+      under.button.remove()
+      under.button = null
+    }
   }
 }
 
@@ -1976,7 +2067,7 @@ void main() {
     float body = 1. - where.x * where.x, broken = .5 + .5 * noise(vec2(along * .7 - now * 3.2, 1.));
     float glint = pow(noise(vec2(along * 1.9 - now * 5.5, float(house))), 5.) * 2.6 + pow(noise(vec2(along * .55 - now * 2.1, 7.)), 3.) * .9;
     float head = exp(-end * end * .5) * .5;
-    light = vec3(.70, .84, 1.) * (.10 + .22 * broken * broken + glint * .55 + head) * body * run.y * smoothstep(0., .6, end) * smoothstep(0., 1.2, along);
+    light = vec3(.70, .84, 1.) * (.22 + .42 * broken * broken + glint * .85 + head) * body * run.y * smoothstep(0., .6, end) * smoothstep(0., 1.2, along);
   } else {
     light = (LAMP * lit.x + COLD * lit.y * .5 + GAS * lit.z * .3 + FLAME * lit.w * .35) * share;
   }
@@ -2775,9 +2866,10 @@ const text = $('text')
 const lit = new Lit($('lit'))
 /** What the text says now. */
 let program
-const pencil = new Pencil($('strikes'), words => {
+const pencil = new Pencil($('page'), $('strikes'), words => {
   noise.click(false)
   seen.struck = true
+  root.toggleAttribute('data-read', true)
   change(words)
 })
 
@@ -2854,6 +2946,8 @@ function refuse() {
 /** `later` wouldn't run it with a fault in it, so then it isn't `later` that does. */
 function enter() {
   lit.clear()
+  pencil.still()
+  root.toggleAttribute('data-begun', true)
   visit = new Visit(program, house, event => lit.hear(event))
   root.toggleAttribute('data-running', true)
   root.toggleAttribute('data-not-later', program.faults.length > 0)
@@ -2966,13 +3060,13 @@ function goOut(seconds = 3) {
   $('away').hidden = false
 }
 
-/** Goes into one of the houses, a little before it's stopped. */
+/** Goes into one of the houses, in time to look around before it's stopped. */
 function goIn(at) {
   const run = others[at]
   mine = at
   house = new House()
   enter()
-  while (!visit.end && house.now < run.at - 1.6) visit.tick(1 / 60)
+  while (!visit.end && house.now < run.at - 2.2) visit.tick(1 / 60)
   house.answers()
   flick(true)
   stopAt = run.at
@@ -3067,6 +3161,7 @@ let trace = 0
 for (const kind of ['pointerdown', 'pointermove', 'keydown', 'input']) {
   document.addEventListener(kind, () => {
     calm = 0
+    pencil.still()
     if (kind !== 'pointermove') returning = false
   }, { capture: true })
 }
@@ -3076,16 +3171,11 @@ function live(dt) {
     house.tick(dt)
     return
   }
+  // A moment from the hill waits until you're there.
+  if (stopAt !== null && out > 0.05) return
   if (stopAt !== null && house.now >= stopAt && !visit.stopped) stop()
-  try {
-    visit.tick(dt)
-  } catch (error) {
-    // The interpreter's broken. The house isn't, and it stays as it was left.
-    console.error(error)
-    gone()
-    tell(`The interpreter broke: ${error.message}`)
-  }
-  if (!visit?.end) return
+  visit.tick(dt)
+  if (!visit.end) return
   const { end, stopped } = visit
   const old = visit.program !== program
   gone()
@@ -3155,14 +3245,15 @@ const leaves = () => [house, ...goingOut ? others.map(one => one.house) : []].so
 
 /** What happens when nothing does. */
 function rest(dt) {
-  const still = !visit && (out === 0 || goingOut && swept > others.at(-1).at / SPEED + 1.5)
+  const still = !visit && (out === 0 || out === 1 && swept > others.at(-1).at / SPEED + 1.5)
   calm = still ? calm + dt : 0
   if (calm === 0) trace = 1.2
-  if (returning && calm > (leaves() ? 4.5 : 1.2)) {
+  if (returning && calm > (leaves() ? 4.5 : 2)) {
     returning = false
     goingOut = true
+    return
   }
-  if (calm > trace && !returning && !seen.struck && seen.hills.size > 0 && program.faults.length === 0) {
+  if (calm > trace && !returning && house.power === 1 && !seen.struck && seen.hills.size > 0 && program.faults.length === 0) {
     pencil.trace()
     trace += 5
   }
