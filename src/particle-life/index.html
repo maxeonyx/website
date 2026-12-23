@@ -69,11 +69,12 @@ h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-cont
 .dials { display: grid; gap: 4px }
 .dial { width: 100%; display: grid; grid-template-columns: 1fr auto; font-size: 17px }
 .dial output { font-variant-numeric: tabular-nums; color: var(--quiet) }
-.dial input { grid-column: 1 / 3; width: 100%; height: 34px; margin: 0; accent-color: var(--lit); touch-action: pan-y; cursor: pointer }
+.track { grid-column: 1 / 3; touch-action: pan-y; cursor: pointer }
+.dial input { display: block; width: 100%; height: 34px; margin: 0; accent-color: var(--lit); pointer-events: none }
 .two { grid-template-columns: 1fr 1fr; gap: 6px 20px }
 .table { display: grid; grid-template-columns: 22px repeat(var(--n), minmax(0, 62px)); gap: 5px; align-items: center; justify-items: center }
 .table b { width: 16px; height: 16px; border-radius: 50% }
-.cell { width: 100%; height: 58px; padding: 0; border-radius: 10px; background: var(--ground); display: grid; place-items: center; align-content: center; cursor: ns-resize; touch-action: none; user-select: none; position: relative }
+.cell { width: 100%; height: 58px; padding: 0; border-radius: 10px; background: var(--ground); display: grid; place-items: center; align-content: center; cursor: ew-resize; touch-action: pan-y; user-select: none; position: relative }
 .cell i { border-radius: 50%; box-sizing: border-box; display: block }
 .cell span { position: absolute; right: 5px; bottom: 2px; font-size: 13px; line-height: 1.2; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--ground), 0 0 3px var(--ground) }
 
@@ -1317,22 +1318,33 @@ const signed = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(+v.toFixed(1)
 
 function dial(name, { least, most, by, get, set, show = v => +v.toFixed(2) }) {
   const label = make('label', 'dial'), out = make('output'), input = make('input', '', { type: 'range', min: least, max: most, step: by })
-  label.append(make('span', '', { textContent: name }), out, input)
+  const track = make('span', 'track')
+  track.append(input)
+  label.append(make('span', '', { textContent: name }), out, track)
   const settle = () => { input.value = get(); out.textContent = show(get()) }
   input.addEventListener('input', () => { set(+input.value); out.textContent = show(+input.value) })
+  // By itself a slider jumps to any finger that lands on it, even one that has come to scroll.
+  const THUMB = 16, aim = ({ clientX }) => { const { left, width } = input.getBoundingClientRect(); input.value = least + ((most - least) * (clientX - left - THUMB / 2)) / (width - THUMB); input.dispatchEvent(new Event('input')) }
+  handle(track, { sideways: true, press(e) { input.focus({ preventScroll: true }); if (e.pointerType !== 'touch') aim(e) }, drag: (x, y, e) => aim(e) })
   settle()
   return Object.assign(label, { settle })
 }
 
-// Keys and dragging for anything that isn't a plain slider. `drag` hears how far the pointer has gone, in pixels, since it was pressed.
-function handle(element, { press = () => {}, drag, done = () => {}, keys }) {
-  let from, finger // the first to press has it, until that one lets go
-  element.addEventListener('pointerdown', e => { if (e.button > 0 || from !== undefined) return; finger = e.pointerId; element.setPointerCapture(finger); from = [e.clientX, e.clientY]; press(e); e.preventDefault(); element.focus({ preventScroll: true }) })
-  element.addEventListener('pointermove', e => { if (from !== undefined && e.pointerId === finger) drag(e.clientX - from[0], e.clientY - from[1], e) })
+// Keys and dragging. `drag` hears how far the pointer has gone, in pixels, since it was pressed. What is `sideways` leaves a finger that goes
+// up or down to scroll, and hears one only once it has gone sideways.
+function handle(element, { press = () => {}, drag, done = () => {}, keys, sideways = false }) {
+  let from, finger, sure // the first to press has it, until that one lets go
+  element.addEventListener('pointerdown', e => { if (e.button > 0 || from !== undefined) return; finger = e.pointerId; element.setPointerCapture(finger); from = [e.clientX, e.clientY]; sure = !sideways || e.pointerType !== 'touch'; press(e); e.preventDefault(); element.focus({ preventScroll: true }) })
+  element.addEventListener('pointermove', e => {
+    if (from === undefined || e.pointerId !== finger) return
+    const [x, y] = [e.clientX - from[0], e.clientY - from[1]]
+    sure ||= Math.abs(x) > Math.max(6, Math.abs(y))
+    if (sure) drag(x, y, e)
+  })
   for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(end, e => { if (from !== undefined && e.pointerId === finger) { from = undefined; done() } })
   element.addEventListener('keydown', e => {
     const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]
-    if (way === undefined) return
+    if (way === undefined || keys === undefined) return
     keys(...way.map(v => v * (e.shiftKey ? 5 : 1)))
     e.preventDefault()
   })
@@ -1369,7 +1381,7 @@ function likes(world, changed, { first = [0, world.species.length - 1], wanted =
     }
     const put = v => { world.pull[a][b] = +clamp(Math.abs(v) < 0.3 ? 0 : v, -most, most).toFixed(1); settle(); tell(); changed() }
     let held
-    handle(box, { press: () => { held = world.pull[a][b]; tell() }, drag: (_, y) => put(held - (y * most) / 120), keys: (x, y) => put(world.pull[a][b] + (x + y) * most / 30) })
+    handle(box, { sideways: true, press: () => { held = world.pull[a][b]; tell() }, drag: x => put(held + (x * most) / 120), keys: (x, y) => put(world.pull[a][b] + (x + y) * most / 30) })
     box.addEventListener('focus', tell)
     settle()
     if (a === first[0] && b === first[1]) tell()
@@ -1629,7 +1641,9 @@ const settleTurn = degrees => { const n = Math.round(degrees / 15) * 15; return 
 const DEGREE = Math.PI / 180
 const pointAt = (x, y) => as('point', [x, y, 1])
 const spot = P => { const [x, y, weight] = only('point', P); return [x / weight, y / weight] }
-const mirrorAt = (lean, over) => work('N e1 ~N', { N: work('e^(-x e01/2) e^(a e12/2)', { x: over, a: lean * DEGREE }) })
+// The lean of a mirror, from −90° up to 90°, since half a turn leaves it the same mirror. So upright is always e1, and flat is always e2.
+const tilt = lean => ((((lean + 90) % 180) + 180) % 180) - 90
+const mirrorAt = (lean, over) => work('N e1 ~N', { N: work('e^(-x e01/2) e^(a e12/2)', { x: over, a: tilt(lean) * DEGREE }) })
 
 // Where a formula with an X in it carries every place in the plane. Three places settle the rest.
 function carrying(text, things = {}) {
@@ -1640,7 +1654,7 @@ const between = (f, g, t) => p => { const a = f(p), b = g(p); return [0, 1].map(
 const stay = p => p
 
 // How a motion turns things, in degrees clockwise.
-const turnOf = R => { const [s, , , c] = only('motor', R); return 2 * Math.atan2(Math.sign(s || 1) * c, Math.abs(s)) / DEGREE }
+const turnOf = R => { const [s, , , c] = only('motor', R); return 2 * Math.atan2(s < -1e-9 ? -c : c, Math.abs(s)) / DEGREE }
 
 // How many times something goes, moving to `at` and turning by whole degrees each time, before it is back where it was. A slide never is.
 function ringOf({ at, turn }) {
@@ -1649,8 +1663,8 @@ function ringOf({ at, turn }) {
   while ((n * turn) % 360 !== 0) n++
   return n
 }
-// How far apart two mirrors are, in degrees, when one leans this far from the other. Leaning 120° is leaning 60° the other way.
-const apart = lean => Math.abs((((lean + 90) % 180) + 180) % 180 - 90)
+// How far apart two mirrors are, in degrees, when one leans this far from the other.
+const apart = lean => Math.abs(tilt(lean))
 
 // ==== tank.js ====
 // A few bodies living in a picture. A body by itself has what the picture sees for its whole world, so if it leaves, it comes in at the other
@@ -1854,7 +1868,7 @@ const answers = {
 
 // `picks` are answers to choose from. Without them the reader places a ghost in the picture, and `judge` says which answer that was:
 // `right`, or the number of a reply, or undefined. `begin` sets the picture to the question, and `run` plays what happens. `free` is what
-// there is to play with once it is answered.
+// there is to play with once it is answered. An answer from last time comes back to `run` as `mine`, just as it was given.
 function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begin, run, guess, free }) {
   const question = host.appendChild(prose(say)), buttons = host.appendChild(document.createElement('div')), reply = host.appendChild(document.createElement('div'))
   question.className = 'question'; buttons.className = 'buttons'; reply.className = 'reply'
@@ -1865,7 +1879,7 @@ function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begi
     const verdict = mine === undefined || judge === undefined ? mine : judge(mine)
     answers.set(id, mine ?? null)
     buttons.replaceChildren(...(picks ?? []).map((text, i) => { const p = button(text, 'pick', () => {}); p.disabled = true; p.classList.toggle('mine', i === mine); p.classList.toggle('right', i === right); return p }))
-    await run({ guessed: mine !== undefined, quick })
+    await run({ mine, quick })
     if (mine !== undefined) reply.append(verdict === right ? prose('Yes.', 'b') : prose(replies[verdict] ?? 'Not there. Yours is the dashed one.'))
     reply.append(prose(why))
     reply.append(button('Ask me again', 'quiet', start))
@@ -1957,7 +1971,7 @@ function journey({ algebra, dish, everything }) {
   }
 
   function shoals({ below, fill }) {
-    const { world, dial } = greens('Green likes green', { count: 300 }, () => dish.set(world))
+    const { world, dial } = greens('Green likes green', { count: 300, room: 32, dot: 1.2 }, () => dish.set(world)) // with room for each to back away from all
     fill(world)
     below.append(dial)
   }
@@ -2041,9 +2055,15 @@ function journey({ algebra, dish, everything }) {
       },
     })
     const show = readout(stage), says = below.appendChild(make('p', 'note'))
-    const NOTES = [[/^(.)\1$/, 'Flip twice and nothing has changed. So `e1 e1 = 1`, and `e2 e2 = 1`.'], [/^(.)\1./, 'The doubles cancel, because `e1 e1 = 1`.'], [/^(12|21)$/, 'Flipped in both, it isn’t flipped any more. It has turned half way round: `e1 e2`, or `e12` for short.']]
+    const TURNED = 'Flipped in both, it isn’t flipped any more. It has turned half way round:'
+    const NOTES = [
+      [/^(.)\1$/, 'Flip twice and nothing has changed. So `e1 e1 = 1`, and `e2 e2 = 1`.'], [/^11./, 'The doubles cancel, because `e1 e1 = 1`.'], [/^22./, 'The doubles cancel, because `e2 e2 = 1`.'],
+      [/^12$/, `${TURNED} \`e1 e2\`, or \`e12\` for short.`], [/^21$/, `${TURNED} \`e2 e1\`. In the other order it’s \`e1 e2\`, or \`e12\` for short.`],
+      [/^121$/, 'That undoes the first flip, and leaves the one in `e2`.'], [/^212$/, 'That undoes the first flip, and leaves the one in `e1`.'],
+    ]
     function flip(l) {
-      word = l + tidy(word)[1]
+      const left = tidy(word)[1]
+      word = l + (left.length === 2 ? word : left)
       show(sandwich(word))
       says.replaceChildren(...(NOTES.filter(([like]) => like.test(word)).map(([, text]) => prose(text, 'span'))))
       f.play(0.6, now => { t = now }).then(f.say)
@@ -2065,9 +2085,9 @@ function journey({ algebra, dish, everything }) {
         { name: 'The snake', where: () => X.at, move: at => { X.at = at }, shown: open },
         ...free(set).map(h => ({ ...h, look: 'on-line', shown: open })),
       ],
-      label: () => (phase === 'asking' ? `Two mirrors, one upright and one called m. Your ghost is at ${g.at.map(v => v.toFixed(1)).join(', ')}, turned ${Math.round(g.turn)} degrees.` : `The snake after both mirrors. ${says(set, work('m e1', { m: m() }))}`),
+      label: () => (phase === 'asking' ? `Two mirrors, one upright and one called m. Your ghost is at ${g.at.map(v => v.toFixed(1)).join(', ')}, turned ${Math.round(g.turn)} degrees.` : `The snake after both mirrors. ${says(set, work('e1 m', { m: m() }))}`),
       draw(w) {
-        const M = pose(X), things = { m: m() }, flipped = carrying('e1 X e1'), both = carrying('m e1 X e1 m', things)
+        const M = pose(X), things = { m: m() }, flipped = carrying('m X m', things), both = carrying('e1 m X m e1', things)
         line(w, [1, 0, 0], { name: 'e1' }); line(w, only('line', things.m), { name: 'm' })
         original(w, M, { alpha: t > 0 ? 0.35 : 1 })
         if (t > 0) {
@@ -2076,17 +2096,18 @@ function journey({ algebra, dish, everything }) {
         }
         if (phase === 'asking') { snake(w, pose(g), stay, { ghost: true }); noseLine(w, pose(g)) }
         else if (guessed) { snake(w, pose(g), stay, { ghost: true, alpha: 0.6 }); tag(w, w.at(g.at), 'you') }
-        if (open()) { point(w, only('point', work('m ∧ e1', things)), { name: cross }); show(shows(things), says(set, work('m e1', things))) }
+        if (open()) { point(w, only('point', work('e1 ∧ m', things)), { name: cross }); show(shows(things), says(set, work('e1 m', things))) }
       },
     })
     const show = readout(stage)
     question(below, {
       id, say, hint, why, replies, right: 'right',
-      begin() { phase = 'asking'; t = 0; Object.assign(set, { lean, over }); X.at = start; f.stop(); f.redraw(); f.say(); show('m e1 X e1 m') },
+      begin() { phase = 'asking'; t = 0; Object.assign(set, { lean, over }); X.at = start; f.stop(); f.redraw(); f.say(); show('e1 m X m e1') },
       guess: () => ({ ...g }),
-      judge: mine => (alike(pose(mine), lands('m e1')) ? 'right' : Object.keys(wrong).find(k => alike(pose(mine), lands(wrong[k])))),
-      async run({ guessed: mine, quick }) {
-        guessed = mine; phase = 'running'
+      judge: mine => (alike(pose(mine), lands('e1 m')) ? 'right' : Object.keys(wrong).find(k => alike(pose(mine), lands(wrong[k])))),
+      async run({ mine, quick }) {
+        guessed = mine !== undefined; phase = 'running'
+        if (guessed) Object.assign(g, mine)
         if (quick) t = 1; else await f.play(1.8, now => { t = Math.max(1e-6, now) })
         phase = 'free'; f.redraw(); f.say()
       },
@@ -2095,31 +2116,31 @@ function journey({ algebra, dish, everything }) {
 
   function leaning(screen) {
     twoMirrors(screen, {
-      id: 'lean', say: 'Flip in `e1`, then in `m`. Where does it end up? Drag the ghost there, and turn it by its ring.',
-      lean: 30, over: 0, start: [2.4, -1.5], from: { at: [-2, 2.5], turn: 0 },
-      wrong: { half: 'e^(30° e12/2)', order: 'e1 m', stays: '1' },
-      replies: { half: 'You turned it by 30°, the lean. It turns by twice that.', order: 'The right amount, but the wrong way. That is what flipping in `m` first would give: `e1 m X m e1`.', stays: 'Two flips undo each other only if the mirrors are the same one.' },
-      hint: 'The first flip puts it on the left, tail curling the other way. How far is it from there to the mirror `m`? It ends up as far again on the other side.',
-      why: 'The mirrors are 30° apart, and each side turns it by that much: 60°, always twice. So `m e1` is a turn: some 1, which leaves a thing alone, and some `e12`, half a turn. Lean the mirror until there is as much of each.', cross: 'e12',
+      id: 'turn', say: 'Flip in `m`, then in `e1`. Where does it end up? Drag the ghost there, and turn it by its ring.',
+      lean: -30, over: 0, start: [3.9, 1.9], from: { at: [-1.5, 1.5], turn: 0 },
+      wrong: { half: 'e^(30° e12/2)', order: 'm e1', stays: '1' },
+      replies: { half: 'You turned it by 30°, the lean. It turns by twice that.', order: 'The right amount, but the wrong way. That is what flipping in `e1` first would give: `m e1 X e1 m`.', stays: 'Two flips undo each other only if the mirrors are the same one.' },
+      hint: 'The first flip puts it at the bottom left, tail curling the other way. How far is it from there to the mirror `e1`? It ends up as far again on the other side.',
+      why: 'The mirrors are 30° apart, and each side turns it by that much: 60°, always twice. So `e1 m` is a turn: some 1, which leaves a thing alone, and some `e12`, half a turn. How much of each is the cosine and the sine of the lean. Lean `m` until they’re equal.', cross: 'e12',
       free: set => [{ name: 'The mirror m', angle: () => set.lean, turn: lean => { set.lean = lean }, where: () => [3.6 * Math.sin(set.lean * DEGREE), 3.6 * Math.cos(set.lean * DEGREE)], move: ([x, y]) => { set.lean = settleTurn(Math.atan2(x, y) / DEGREE) } }],
-      shows: things => `m e1 = ${written(work('m e1', things))}`,
-      says: ({ lean }, R) => `${degrees(apart(lean))} apart, turned ${degrees(turnOf(R))}`,
+      shows: things => `e1 m = ${written(work('e1 m', things))}`,
+      says: ({ lean }, R) => `${degrees(apart(lean))} apart, turned ${degrees(turnOf(R))}${apart(lean) < 0.5 ? '' : turnOf(R) < 0 ? ' anticlockwise' : ' clockwise'}`,
     })
   }
   function sideBySide(screen) {
     const along = 3
     twoMirrors(screen, {
-      id: 'slide', say: 'Flip in `e1`, then in `m`. Where now?',
-      lean: 0, over: 2, start: [-3, -1.5], from: { at: [-3, 2.5], turn: 0 }, reach: 5.9,
-      wrong: { half: '1 - e01', order: 'e1 m', stays: '1' },
-      replies: { half: 'That is as far as the gap. It goes twice as far, just as it turned by twice the lean.', order: 'That is `m` first, then `e1`.', stays: 'It would come back to where it was if the two mirrors were one.' },
+      id: 'side', say: 'Flip in `m`, then in `e1`. Where now?',
+      lean: 0, over: -2, start: [-1, -1.5], from: { at: [4.5, 2.5], turn: 0 }, reach: 5.9,
+      wrong: { half: '1 - e01', order: 'm e1', stays: '1' },
+      replies: { half: 'That is as far as the gap. It goes twice as far, just as it turned by twice the lean.', order: 'That is `e1` first, then `m`.', stays: 'It would come back to where it was if the two mirrors were one.' },
       hint: 'The turn was twice the lean.',
-      why: 'Twice the gap: 4. A slide is a turn too, about a point infinitely far away. Lean the top of `m` to the left, and watch the point come in.',
+      why: 'Twice the gap: 4. A slide is a turn too, about a point infinitely far away. Lean the top of `m` to the right, and watch the point come in.',
       free: set => [
         { name: 'The mirror m', where: () => [set.over, 0], move: ([x]) => { set.over = settle(Math.max(-4.5, Math.min(4.5, x))) } },
         { name: 'The top of the mirror m', angle: () => set.lean, turn: lean => { set.lean = Math.max(-80, Math.min(80, lean)) }, where: () => [set.over + along * Math.sin(set.lean * DEGREE), along * Math.cos(set.lean * DEGREE)], move: ([x, y]) => { set.lean = Math.max(-80, Math.min(80, settleTurn(Math.atan2(x - set.over, y) / DEGREE))) } },
       ],
-      shows: () => 'm e1',
+      shows: () => 'e1 m',
       says: ({ lean, over }, R) => (lean === 0 ? `${Math.abs(+over.toFixed(1))} apart, moved ${Math.abs(+(2 * over).toFixed(1))}` : `${degrees(lean)} apart, turned ${degrees(turnOf(R))} about the green point`),
     })
   }
@@ -2158,7 +2179,7 @@ function journey({ algebra, dish, everything }) {
       id: 'ring', say: '`T T` is the next one’s next, and so on. How many before it meets itself?',
       picks: ['6', '12', '30', 'It never does'], right: 1,
       replies: { 0: 'Six would need 60° each time.', 2: '30 is the degrees. How many 30s go all the way round?', 3: 'It keeps curling the same way, so it has to come round.' },
-      why: 'Twelve 30s are 360. Every motion turns about one point, so doing it again and again goes round that point. Turn the next one less, and you have a snake.',
+      why: 'Twelve 30s are 360. Every motion turns about one point, so doing it again and again goes round that point. Arms are springy, though, so in the dish a ring may close a few over, or short.',
       begin() { phase = 'asking'; many = 2; Object.assign(g, { at: [0, -2], turn: 30 }); f.stop(); f.redraw(); f.say(); show('T', seatWords([...g.at, g.turn])) },
       async run({ quick }) { phase = 'running'; if (!quick) await f.play(2.4, t => { many = 2 + Math.round(10 * t) }); phase = 'free'; f.redraw(); f.say() },
     })
@@ -2168,7 +2189,7 @@ function journey({ algebra, dish, everything }) {
 
   function snakes({ below, fill }) {
     const world = among([RED], { count: 220, seat: [[[0, -2, 13]]] }), [me] = world.species, host = make('div', 'free')
-    const MADE = { Snakes: { seat: [0, -2, 13], swim: 10, pull: -3, jitter: 1 }, Wheels: { seat: [0, -2, 90], swim: 5, pull: -3, jitter: 3 }, Skins: { seat: [2, 0, 15], swim: 1, pull: 0, jitter: 1 } }
+    const MADE = { Snakes: { seat: [0, -2, 13], swim: 10, pull: -3, jitter: 1 }, Wheels: { seat: [0, -2, 90], swim: 5, pull: -3, jitter: 3 }, 'Side by side': { seat: [2, 0, 15], swim: 1, pull: 0, jitter: 1 } }
     function pad() {
       const changed = () => dish.set(world)
       host.replaceChildren(seatPad(algebra, world, 0, 0, changed), dial('Swims', { least: 0, most: 15, by: 0.5, get: () => me.swim, set: v => { me.swim = v; changed() } }))
@@ -2199,16 +2220,16 @@ function journey({ algebra, dish, everything }) {
   return [
     { id: 'hunt', title: 'Nobody taught them to hunt', says: 'Every body here follows the same few numbers. Start from one dot, and build this yourself.', build: ({ fill }) => fill(structuredClone(OPENING)) },
     { id: 'dot', title: 'One dot', says: 'Alone, it does nothing.', build: twoDots },
-    { id: 'shoals', title: 'The same number, 300 dots', says: 'Nobody is in charge. Each dot feels only the ones close by.', build: shoals },
+    { id: 'shoals', title: 'One number, 300 dots', says: 'Nobody is in charge. Each dot feels only the ones close by.', build: shoals },
     { id: 'chase', title: 'It needn’t be mutual', says: 'Red likes green. Green can’t stand red.', build: chase },
-    { id: 'table', title: 'It’s only a table', says: 'Each row says how much one colour likes each colour. Red can’t stand red. Drag that up, and they hunt in packs.', build: dotTable },
+    { id: 'table', title: 'It’s only a table', says: 'Each row says how much one colour likes each colour. Red can’t stand red. Drag that to the right, and they hunt in packs.', build: dotTable },
     { id: 'front', title: 'A front', says: 'Dots look the same all round. This red has a front, with an eye on it. Turn it by the ring out in front, and throw it.', build: front },
     { id: 'swim', title: 'It swims, and it steers', says: 'A tail means it swims, towards its front. What it likes pulls it by the eye, so it turns that way. Drag green.', build: swims },
     { id: 'seat', title: 'Where should gold sit?', says: 'A like only says how much. An arm holds on, and it has to know where: a place and a turn. Move the ghost, turn it, and gold comes and sits there.', build: sitHere },
     { id: 'mirror', title: 'A letter is a mirror', says: 'Algebra can hold a place and a turn in one thing. It starts with a mirror. Written on both sides of `X`, it flips it, and each side does half of the work. Flip it in one, then in the other.', build: oneMirror },
-    { id: 'turn', title: 'Two mirrors make a turn', says: '`m` is another mirror, leaning over.', build: leaning },
+    { id: 'turn', title: 'Two mirrors make a turn', says: '`m` is another mirror, leaning to the left.', build: leaning },
     { id: 'rules', title: 'Two rules', says: 'The same flip twice is nothing: `e1 e1 = 1`. Swap two different ones, and the half turn goes backwards: `e2 e1 = −e1 e2`.', build: letters },
-    { id: 'slide', title: 'Side by side, they slide it', says: 'Now `m` is upright too, 2 to the right of `e1`.', build: sideBySide },
+    { id: 'slide', title: 'Side by side, they slide it', says: 'Now `m` is upright too, 2 to the left of `e1`.', build: sideBySide },
     { id: 'ring', title: 'Again and again', says: 'So any seat is two mirrors multiplied. Call it `T`. This one is 2 behind, turned 30°.', build: again },
     { id: 'snakes', title: 'Two hundred reds', says: 'Every red wants a next red. Move the ghost, or turn it, and they build something else.', build: snakes },
     { id: 'stripes', title: 'Who holds whom', says: 'Each square is a seat: where the row wants the column. Blue holds nobody, so the chains stop at three. Tap blue’s red square.', build: stripes },
