@@ -39,7 +39,6 @@ input:focus-visible { outline-offset: -1px; }
 #back, #locate { position: absolute; bottom: 0; }
 #back { right: calc(100% - .25rem); border-color: #B28C3B; }
 #locate { left: calc(100% - .25rem); }
-h1 { font-size: 1.25rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
 /* The room its buttons need, so that nothing moves when they come and go. */
 #buttons { min-height: 2.75rem; }
 
@@ -48,7 +47,8 @@ button:active { background: var(--press); }
 @media (hover: hover) { button:hover { background: var(--press); } }
 svg { display: block; width: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .icon { width: 2.75rem; padding: 0; display: grid; place-content: center; }
-#find { position: relative; border: 0; font: inherit; padding-inline: 2rem; }
+#find { position: relative; border: 0; padding-inline: 2rem; font-size: 1.25rem; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere; }
+#find:focus-visible { outline-offset: -5px; }
 #find svg { position: absolute; right: .5rem; top: calc(50% - .5rem); width: 1rem; color: var(--quiet); }
 [aria-busy] svg { animation: look 1s ease-in-out infinite alternate; }
 @keyframes look { to { opacity: .2; } }
@@ -90,7 +90,7 @@ li time { color: var(--quiet); font-variant-numeric: tabular-nums; }
         <button id="back" class="icon" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.5 10a8 8 0 1 1-.4 4"/></svg></button>
         <button id="locate" class="icon" title="Where I am"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
       </div>
-      <h1><button id="find" title="Find a city"><span id="place"></span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></h1>
+      <button id="find" title="Find a city"><span id="place"></span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
       <p id="position" role="status"></p>
     </div>
     <div id="buttons">
