@@ -121,8 +121,8 @@ h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-cont
 
 /* The code */
 .editor { display: grid; border-radius: 14px; overflow: auto; max-height: 72svh; background: var(--ground) }
-.editor > *, details pre { font: 500 13px/1.5 ui-monospace, 'Cascadia Code', Consolas, 'Droid Sans Mono', Symbols, monospace; tab-size: 2 }
-.editor > * { grid-area: 1 / 1; padding: 16px; white-space: pre; margin: 0; min-width: max-content }
+.editor > *, details pre { font: 500 12px/1.55 ui-monospace, 'Cascadia Code', Consolas, 'Droid Sans Mono', Symbols, monospace; tab-size: 2 }
+.editor > * { grid-area: 1 / 1; padding: 12px; white-space: pre; margin: 0; min-width: max-content }
 .editor textarea { width: 100%; height: 100%; min-width: 0; border: 0; resize: none; background: none; color: transparent; caret-color: var(--ink); overflow: hidden; outline-offset: -3px }
 .editor textarea::selection { background: #2ba2f066 }
 .comment { color: var(--quiet) }
@@ -198,14 +198,15 @@ export function clasp(me, you, [right, ahead, turn], k, r) {
     <input type="range" id="where" min="0" step="1" aria-label="Step">
     <button type="button" id="back" class="quiet">Back</button>
     <button type="button" id="skip" class="quiet">Just play</button>
+    <button type="button" id="carry-on" class="quiet" hidden>Carry on</button>
     <button type="button" id="next" class="main">Next</button>
   </nav>
 </main>
 <div id="bubble" role="status" hidden></div>
 
 <script type="text/plain" id="life">
-# Where a body is: from the middle, turned by θ
-# and then slid to (x, y).
+# Where a body is: from the middle, turned
+# by θ and then slid to (x, y).
 put(x, y, θ) motor
   e^((y e20 - x e01)/2) e^(θ e12/2)
 
@@ -221,15 +222,15 @@ half(T motor) motor
 back(T motor) motor
   ~T
 
-# Where M carries a point of the body, and a
-# line of it.
+# Where M carries a point of the body, and
+# a line of it.
 place(M motor, P point) point
   M P ~M
 carry(M motor, L line) line
   M L ~M
 
-# How strongly two bodies feel each other at a
-# distance: from 2 to 6, most at 4.
+# How strongly two bodies feel each other
+# at a distance: from 2 to 6, most at 4.
 near(d) number
   max(0, (d - 2) (6 - d) / 4)
 
@@ -245,9 +246,9 @@ bump(P point, Q point, k, r) line
   d = max(0.01, |L|)
   0 - k max(0, r - d) L / d
 
-# My hand H reaches for your hand G: along the
-# line through both, and turning to face the
-# same way.
+# My hand H reaches for your hand G: along
+# the line through both, and turning to
+# face the same way.
 clasp(H motor, G motor, k, r) line
   L = (G e12 ~G) ∨ (H e12 ~H)
   A = H e1 ~H
@@ -257,8 +258,8 @@ clasp(H motor, G motor, k, r) line
   g = max(0, 1 - (gap gap + lean lean) / (r r))
   k g g (L - ⋆(A ∧ B ∧ e0) e0)
 
-# The point a body is turning about, as the
-# body sees it.
+# The point a body is turning about, as
+# the body sees it.
 velocity(M motor, J line) point
   ⋆(~M J M)
 
@@ -1785,12 +1786,13 @@ const answers = {
 }
 
 // `picks` are answers to choose from. Without them the reader places a ghost in the picture, and `judge` says which answer that was:
-// `right`, or the number of a reply, or undefined. `begin` sets the picture to the question, and `run` plays what happens.
-function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begin, run, guess, free }) {
+// `right`, or the number of a reply, or undefined. `begin` sets the picture to the question, and `run` plays what happens. `free` is what
+// there is to play with once it is answered, and `after` is buttons to end on.
+function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begin, run, guess, free, after = [] }) {
   const question = host.appendChild(prose(say)), buttons = host.appendChild(document.createElement('div')), reply = host.appendChild(document.createElement('div'))
   question.className = 'question'; buttons.className = 'buttons'; reply.className = 'reply'
   reply.setAttribute('aria-live', 'polite')
-  if (free !== undefined) host.append(free) // what there is to play with, once it is answered
+  if (free !== undefined) host.append(free)
 
   async function answer(mine, quick = false) {
     const verdict = mine === undefined || judge === undefined ? mine : judge(mine)
@@ -1799,10 +1801,10 @@ function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begi
     await run({ guessed: mine !== undefined, quick })
     if (mine !== undefined) reply.append(verdict === right ? prose('Yes.', 'b') : prose(replies[verdict] ?? 'Not there. Yours is the dashed one.'))
     reply.append(prose(why))
-    const after = document.createElement('div')
-    after.className = 'buttons'
-    after.append(button('Ask me again', 'quiet', start))
-    reply.append(after)
+    const row = document.createElement('div')
+    row.className = 'buttons'
+    row.append(button('Ask me again', 'quiet', start), ...after)
+    reply.append(row)
     if (free !== undefined) free.hidden = false
   }
   function start() {
@@ -1831,6 +1833,28 @@ const [RED, GOLD, BLUE, GREEN] = [0, 1, 2, 3]
 const among = (kinds, change = {}) => whole(structuredClone({ ...OPENING, species: kinds.map(k => OPENING.species[k]), pull: kinds.map(a => kinds.map(b => OPENING.pull[a][b])), seat: kinds.map(a => kinds.map(b => OPENING.seat[a][b])), ...change }))
 // The same colours before they have a front, a tail or a hand.
 const dots = (kinds, change = {}) => { const { species, ...rest } = among(kinds, change); return whole({ ...rest, species: species.map(({ colour }) => ({ colour })), seat: [] }) }
+
+// Formulas nobody has explained yet. `motion` is what the formula does to X, for the algebra to work out.
+const UNSEEN = [
+  {
+    say: '`m = e1 + e0` and `n = e1 − e0`.', shows: 'n m X m n', motion: 'n m', things: { m: as('line', [1, 0, 1]), n: as('line', [1, 0, -1]) }, lines: { m: as('line', [1, 0, 1]), n: as('line', [1, 0, -1]) },
+    start: [-2.5, -1], from: { at: [0, 2.5], turn: 30 }, hint: 'Which letter touches `X` first? How far apart are the two mirrors?',
+    wrong: { half: ['1 - e01', 'That is the gap. It goes twice as far.'], order: ['m n', 'That is `n` first. The letter beside `X` goes first.'] },
+    why: 'They stand 2 apart, side by side, so it slides by 4, from `m` towards `n`.',
+  },
+  {
+    say: '`T` turns things by 45° about `P`.', shows: 'T T X ~T ~T', motion: 'T T', things: { T: work('N e^(45° e12/2) ~N', { N: work('1 + e01/2') }) }, about: as('point', [-1, 0, 1]),
+    start: [-1, 3], from: { at: [2, -2.5], turn: 0 }, hint: '`T T` is `T`, twice.',
+    wrong: { once: ['T', 'That is `T` once.'], back: ['~T ~T', 'The right amount, the wrong way. Our turns go clockwise.'] },
+    why: 'Twice 45° is a quarter turn, clockwise about `P`.',
+  },
+  {
+    say: '`R` is as much of 1 as of `e12`: as much leaving alone as half turning.', shows: 'R X ~R', motion: 'R', things: { R: work('e^(90° e12/2)') },
+    start: [0, 3], from: { at: [-2.5, -2], turn: 0 }, hint: '1 leaves it alone, and `e12` turns it by 180°.',
+    wrong: { half: ['e^(45° e12/2)', 'Look at the two ends: 1 turns it by 0°, and `e12` by 180°.'], whole: ['e12', 'That is all `e12` and none of 1.'], back: ['~R', 'The right amount, the wrong way: `e12` turns clockwise.'] },
+    why: 'Half way between 0° and 180°: a quarter turn. `R = 0.71 + 0.71e12`.',
+  },
+]
 
 // Every step has an id, a title, a line of words, and something to build: `stage` is for the picture and `below` for what there is to do.
 // `fill` puts a world in the big dish, and `question` asks one.
@@ -1880,7 +1904,7 @@ function journey({ algebra, dish, everything }) {
       t.reset([{ at: [-2.4, -1] }, { at: [2.2, 1.4] }]); t.f.run()
       retitle('Two dots, one number', 'The number says how hard green pulls itself towards green. Below zero, it backs away. Drag a dot.')
       b.replaceWith(liking('Green likes green', world, 0, 0, t.f.run))
-      note(below, 'They feel each other only inside the ring, and never overlap.')
+      note(below, 'They feel each other only inside the rings, and never overlap.')
     }))
   }
 
@@ -2092,6 +2116,37 @@ function journey({ algebra, dish, everything }) {
     })
   }
 
+  function unseen({ stage, below, question }) {
+    const g = { at: [0, 0], turn: 0 }
+    let t = 0, phase, guessed, q = UNSEEN[0]
+    const f = figure(stage, {
+      handles: holding(g, () => phase === 'asking'),
+      label: () => `The snake is at ${q.start.join(', ')}. Your ghost is at ${g.at.map(v => v.toFixed(1)).join(', ')}, turned ${Math.round(g.turn)} degrees.`,
+      draw(w) {
+        const S = pose({ at: q.start, turn: q.turn ?? 0 })
+        for (const [name, L] of Object.entries(q.lines ?? {})) line(w, only('line', L), { name })
+        if (q.about !== undefined) point(w, only('point', q.about), { name: 'P' })
+        snake(w, S, stay, { alpha: t > 0 ? 0.35 : 1 })
+        if (t > 0) { const N = work(q.motion, q.things), turn = turnOf(N) * DEGREE / 2, s = Math.abs(turn) < 1e-6 ? 1 : turn / Math.sin(turn), part = work('e^(t B)', { t: t * s * Math.sign(N[0] || 1), B: as('point', only('point', N)) }); snake(w, S, carrying('N X ~N', { N: part })) }
+        if (phase === 'asking') { snake(w, pose(g), stay, { ghost: true }); noseLine(w, pose(g)) } else if (guessed) { snake(w, pose(g), stay, { ghost: true, alpha: 0.6 }); tag(w, w.at(g.at), 'you') }
+      },
+    })
+    const show = readout(stage)
+    function open(i) {
+      q = UNSEEN[i]; Object.assign(g, q.from); below.replaceChildren()
+      const S = pose({ at: q.start, turn: q.turn ?? 0 }), lands = text => then(only('motor', work(text, q.things)), S)
+      question(below, {
+        id: `read-${i}`, say: `${i + 1} of ${UNSEEN.length}. ${q.say}`, hint: q.hint, why: q.why, right: 'right', replies: Object.fromEntries(Object.entries(q.wrong).map(([k, [, text]]) => [k, text])),
+        after: i + 1 < UNSEEN.length ? [button('Another', 'quiet strong', () => open(i + 1))] : [],
+        begin() { phase = 'asking'; t = 0; f.stop(); f.redraw(); f.say(); show(q.shows) },
+        guess: () => ({ ...g }),
+        judge: mine => (alike(pose(mine), lands(q.motion)) ? 'right' : Object.keys(q.wrong).find(k => alike(pose(mine), lands(q.wrong[k][0])))),
+        async run({ guessed: mine }) { guessed = mine; phase = 'running'; await f.play(1.6, now => { t = Math.max(1e-6, ease(now)) }); f.say() },
+      })
+    }
+    open(0)
+  }
+
   // ---- Holding on ----
 
   function push({ stage, below, question }) {
@@ -2138,7 +2193,7 @@ function journey({ algebra, dish, everything }) {
       over(w, places, life, bodies) {
         const held = [[0, 1], [1, 0]].map(([a, b]) => { const H = then(bodies[a].M, palms.R), G = then(bodies[b].M, palms.L); return { H, G, L: algebra.clasp(H, G, world.clasp, world.reach) } }).filter(({ L }) => Math.hypot(...L.slice(0, 2)) > 0.05)
         for (const { H, G, L } of held) {
-          const h = place(H, [0, 0, 1]), g = place(G, [0, 0, 1]), strong = Math.hypot(L[0], L[1]), long = Math.min(1.5, strong / 22) / Math.max(1e-6, strong)
+          const h = place(H, [0, 0, 1]), g = place(G, [0, 0, 1]), strong = Math.hypot(L[0], L[1]), long = Math.min(0.45 * Math.hypot(g[0] - h[0], g[1] - h[1]), strong / 22) / Math.max(1e-6, strong)
           line(w, only('line', work('G ∨ H', { G: as('point', g), H: as('point', h) })), { width: 1.5, alpha: 0.6 })
           arrow(w.ctx, w.at(h), w.at([h[0] - L[1] * long, h[1] + L[0] * long]), { colour: LINE, width: 5 }); arrow(w.ctx, w.at(g), w.at([g[0] + L[1] * long, g[1] - L[0] * long]), { colour: LINE, width: 5 })
           point(w, h); point(w, g)
@@ -2188,19 +2243,20 @@ function journey({ algebra, dish, everything }) {
     { id: 'dot', title: 'One dot', says: 'Alone, it does nothing.', build: twoDots },
     { id: 'shoals', title: 'The same number, 300 dots', says: 'Nobody is in charge. Each dot feels only the ones close by.', build: shoals },
     { id: 'chase', title: 'It needn’t be mutual', says: 'Red likes green. Green can’t stand red.', build: chase },
-    { id: 'table', title: 'It’s only a table', says: 'The row is who feels it, and the column is whom about. Drag a number up or down.', build: dotTable },
+    { id: 'table', title: 'It’s only a table', says: 'Each row is one colour, and how much it likes each colour in turn. Drag a number up or down.', build: dotTable },
     { id: 'front', title: 'A front', says: 'Dots look the same all round. This red has a front, with an eye on it. Turn it by the ring, and throw it.', build: front },
     { id: 'swim', title: 'It swims, and it steers', says: 'Red pushes itself towards its front. What it likes pulls it by the eye, so it turns that way. Drag green.', build: swims },
-    { id: 'seat', title: 'Where should the next one sit?', says: 'A like only says how much. To link up, red has to say where: a place and a turn. Put the next one behind it.', build: sitHere },
+    { id: 'seat', title: 'Where should the next one sit?', says: 'A like only says how much. To link up, red needs a seat for the next one: a place and a turn. Put it behind red.', build: sitHere },
     { id: 'mirror', title: 'A letter is a mirror', says: 'A place and a turn in one thing: algebra can do that, and it starts with mirrors. `e1` is an upright one. Write it on both sides of a thing, `e1 X e1`, and the thing flips.', build: oneMirror },
     { id: 'turn', title: 'Two mirrors make a turn', says: '`m` is another mirror, leaning over by 30°.', build: leaning },
     { id: 'rules', title: 'Two rules', says: '`e1 e1 = 1`: the same flip twice is nothing. `e1 e2 = −e2 e1`: swap two neighbours and the sign changes.', build: letters },
     { id: 'slide', title: 'Side by side, they slide it', says: '`e0` is a mirror infinitely far away. Take 2 of it from `e1`, and the mirror stands 2 to the right: `m = e1 − 2e0`.', build: sideBySide },
     { id: 'ring', title: 'Again and again', says: 'So a seat is two mirrors multiplied. Call it `T`. This one is 2 behind, turned 30°.', build: again },
+    { id: 'read', title: 'Now read these', says: 'Three you haven’t seen. Put the ghost where `X` will land.', build: unseen },
     { id: 'push', title: 'A push is a line', says: 'A dot has no sides. With a front there are sides too, so it matters where you push.', build: push },
     { id: 'hands', title: 'Two hands, one line', says: 'The arm behind one reaches for the arm in front of the other. There is one line through both hands, and it pulls both bodies, equally hard and opposite ways. Drag one off, and let go.', build: handsHeld },
     { id: 'snakes', title: 'Two hundred reds', says: 'Each wants the next one behind it, turned a little. Move the ghost, and they build something else.', build: snakes },
-    { id: 'stripes', title: 'Who holds whom', says: 'Each square is a seat: where the row wants the column. Blue holds nobody, so they stop at three. Tap blue’s red square.', build: stripes },
+    { id: 'stripes', title: 'Who holds whom', says: 'Each square is a seat: where the row wants the column. Blue holds nobody, so the chains stop at three. Tap blue’s red square.', build: stripes },
     { id: 'build', title: 'Bring back green', says: 'Your snakes, and green. They don’t notice each other yet. Give the snakes a taste for green, and give green something to fear.', build },
     { id: 'all', title: 'Everything', says: '', build: everything },
   ]
@@ -2299,6 +2355,9 @@ function here() {
   world = given
   return LAST
 }
+// Where he was, for when he comes back.
+const PLACE = 'particle-life-step'
+const place = () => { try { return STEPS.findIndex(s => s.id === localStorage.getItem(PLACE)) } catch { return -1 } }
 let now
 function show() {
   now = here()
@@ -2312,11 +2371,14 @@ function show() {
   $('where').value = now; $('where').setAttribute('aria-valuetext', `${now} of ${LAST}: ${title}`)
   $('where').hidden = $('back').hidden = now === 0
   $('next').hidden = $('skip').hidden = now === LAST
+  if (now > 0) try { localStorage.setItem(PLACE, id) } catch { /* a private window */ }
+  $('carry-on').hidden = now > 0 || place() < 2 || place() === LAST
   $('next').textContent = now === 0 ? 'Build it from one dot' : 'Next'
 }
 const go = (i, how = 'pushState') => { if (i < 0 || i > LAST || i === now) return; history[how](null, '', `#${STEPS[i].id}`); show() }
 $('next').addEventListener('click', () => go(now + 1))
 $('back').addEventListener('click', () => go(now - 1))
+$('carry-on').addEventListener('click', () => go(place()))
 $('skip').addEventListener('click', () => go(LAST))
 $('where').max = LAST
 $('where').addEventListener('input', () => go(+$('where').value, 'replaceState'))
