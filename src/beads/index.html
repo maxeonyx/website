@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Glass beads</title>
+<meta name="description" content="Touch one.">
+<meta name="theme-color" content="#05060c">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305060c'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23566' stroke-width='1.5'/%3E%3Cg fill='%23303a55'%3E%3Ccircle cx='25.5' cy='16' r='3.5'/%3E%3Ccircle cx='16' cy='25.5' r='3.5'/%3E%3Ccircle cx='6.5' cy='16' r='3.5'/%3E%3C/g%3E%3Ccircle cx='16' cy='6.5' r='5' fill='%23ffb14a'/%3E%3Ccircle cx='15' cy='5.5' r='2' fill='%23fff3d6'/%3E%3C/svg%3E">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #05060c; overscroll-behavior: none; -webkit-text-size-adjust: 100% }
+* { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+button { position: fixed; bottom: calc(10px + env(safe-area-inset-bottom)); width: 48px; height: 48px; padding: 12px; border: 0; border-radius: 50%; background: none; color: #aebbe0; opacity: .5; cursor: pointer; transition: opacity .8s, visibility .8s }
+button:hover { opacity: .9 }
+button:focus-visible { outline: 2px solid #aebbe0; opacity: 1 }
+button.away { opacity: 0; visibility: hidden }
+button svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
+#again { left: calc(10px + env(safe-area-inset-left)) }
+#sound { right: calc(10px + env(safe-area-inset-right)) }
+#sound[aria-pressed=true] .waves, #sound[aria-pressed=false] .off { display: none }
+</style>
+
+<canvas aria-label="Glass beads on threads, in the dark. Touch one and it lights."></canvas>
+<button id="again" class="away" aria-label="Start again"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 3.5v4h4"/></svg></button>
+<button id="sound" class="away" aria-label="Mute" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500Z"/><path class="waves" d="M15.500 9.200a4 4 0 0 1 0 5.600M18 6.700a7.500 7.500 0 0 1 0 10.600"/><path class="off" d="m16 9.500 5 5m0-5-5 5"/></svg></button>
+
+<script id="engine">
+'use strict';
+// What a bead says is a word: a set of colours, one bit each. 0 is silence.
+
+// Glass is lit while someone is telling it. A bead knows its own touches, and
+// the last word it heard on each thread. It knows a thread only by a number.
+const glass = {
+  bead: colour => ({ kind: glass, colour, touches: 0, heard: new Map() }),
+  hear(bead, thread, word) { bead.heard.set(thread, word); },
+  say(bead, to) {
+    let word = bead.touches > 0 ? bead.colour : 0;
+    for (const [from, heard] of bead.heard) if (from !== to) word |= heard;
+    return word;
+  },
+  light: bead => glass.say(bead, undefined),
+};
+
+// Seconds. A word stays in the mouth this long, and a silence shorter than this
+// is never said. So a thread can only hold so many words, however wild the net.
+const BREATH = 0.045;
+
+// A net carries words along threads, and wakes a bead only to hear or be touched.
+// updated(bead, was, is) is told each time a bead has worked out its light.
+function createNet(updated) {
+  const net = { now: 0, beads: new Set(), threads: new Map() };
+  const mouths = new Map(); // bead -> the ways out of it
+  let threadsMade = 0;
+
+  function speak(way) {
+    const { flight, delay, thread, from, to } = way;
+    const word = from.kind.say(from, thread);
+    let i = flight.length;
+    while (i > 0 && flight[i - 1].at > net.now + delay - BREATH) i--;
+    let before = i > 0 ? flight[i - 1].word : to.heard.get(thread);
+    for (; i < flight.length; i++) {
+      flight[i].word |= before & word;
+      if (flight[i].word === before) flight.splice(i--, 1);
+      else before = flight[i].word;
+    }
+    if (word !== before) flight.push({ word, at: net.now + delay });
+  }
+
+  function wake(bead, change) {
+    const was = bead.kind.light(bead);
+    change();
+    updated(bead, was, bead.kind.light(bead));
+    for (const way of mouths.get(bead)) speak(way);
+  }
+
+  net.add = bead => {
+    net.beads.add(bead);
+    mouths.set(bead, new Set());
+    return bead;
+  };
+
+  net.touch = bead => wake(bead, () => { bead.touches++; });
+  net.lift = bead => wake(bead, () => { bead.touches--; });
+
+  net.tie = (a, b, delay) => {
+    const thread = threadsMade++;
+    const ways = [[a, b], [b, a]].map(([from, to]) => ({ thread, from, to, delay, flight: [] }));
+    net.threads.set(thread, ways);
+    for (const { to } of ways) to.kind.hear(to, thread, 0);
+    for (const way of ways) {
+      mouths.get(way.from).add(way);
+      speak(way);
+    }
+    return thread;
+  };
+
+  net.cut = thread => {
+    const ways = net.threads.get(thread);
+    net.threads.delete(thread);
+    for (const way of ways) mouths.get(way.from).delete(way);
+    for (const { to } of ways) wake(to, () => { to.heard.delete(thread); });
+  };
+
+  // Deliver every word due by a time, in the order they land.
+  net.run = until => {
+    for (;;) {
+      let next;
+      for (const ways of net.threads.values()) {
+        for (const way of ways) {
+          if (way.flight.length > 0 && (next === undefined || way.flight[0].at < next.flight[0].at)) next = way;
+        }
+      }
+      if (next === undefined || next.flight[0].at > until) break;
+      const { word, at } = next.flight.shift();
+      net.now = at;
+      wake(next.to, () => next.to.kind.hear(next.to, next.thread, word));
+    }
+    net.now = until;
+  };
+
+  return net;
+}
+</script>
+
+<script id="sound-box">
+'use strict';
+// Every sound is a bead working out its light, and nothing else makes one.
+const STEPS = [0, 2, 4, 7, 9];
+const TOP_NOTE = 12;
+const pitch = note => 196 * 2 ** ((STEPS[note % 5] + 12 * Math.floor(note / 5)) / 12);
+
+function createSound(ctx) {
+  const rate = 32000;
+  // Something struck, and left to ring: each part is [pitch, loudness, seconds to fade].
+  const strike = (seconds, parts) => {
+    const buffer = new AudioBuffer({ length: seconds * rate, sampleRate: rate, numberOfChannels: 1 });
+    const samples = buffer.getChannelData(0);
+    for (const [f, loudness, fade] of parts) {
+      const turn = 2 * Math.PI * f / rate, keep = Math.exp(-1 / (fade * rate));
+      let before = 0, now = loudness * Math.sin(turn);
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] += now * Math.min(1, i / rate / 0.003, (samples.length - i) / rate / 0.05);
+        [before, now] = [now, 2 * keep * Math.cos(turn) * now - keep * keep * before];
+      }
+    }
+    return buffer;
+  };
+  const notes = Array.from({ length: TOP_NOTE + 1 }, (_, i) => pitch(i));
+  const chimes = notes.map(f => strike(2.2, [[f, 0.6, 0.55], [f * 2.003, 0.16, 0.3], [f * 2.76, 0.13, 0.12], [f * 5.4, 0.05, 0.035]]));
+  const hushes = notes.map(f => strike(0.16, [[f / 2, 0.5, 0.035], [f * 1.5, 0.1, 0.012]]));
+  const tick = strike(0.06, [[2100, 0.4, 0.004], [830, 0.3, 0.008]]);
+
+  const out = new GainNode(ctx, { gain: 0.75 });
+  const squeeze = new DynamicsCompressorNode(ctx, { threshold: -20, knee: 12, ratio: 8, attack: 0.004, release: 0.2 });
+  const soften = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5200, Q: 0.3 });
+  const room = ctx.createConvolver();
+  const wet = new GainNode(ctx, { gain: 0.5 });
+  const echo = new AudioBuffer({ length: 2.4 * ctx.sampleRate, sampleRate: ctx.sampleRate, numberOfChannels: 2 });
+  for (const side of [0, 1]) {
+    const samples = echo.getChannelData(side);
+    let smooth = 0;
+    for (let i = 0; i < samples.length; i++) {
+      smooth += (Math.random() * 2 - 1 - smooth) * 0.25;
+      samples[i] = smooth * Math.exp(-i / ctx.sampleRate / 0.5) * Math.min(1, i / ctx.sampleRate / 0.012);
+    }
+  }
+  room.buffer = echo;
+  soften.connect(squeeze);
+  soften.connect(room).connect(wet).connect(squeeze);
+  squeeze.connect(out).connect(ctx.destination);
+
+  // A crowd of notes is each played softer, and a crowd too thick to hear apart is thinned.
+  let crowd = 0, crowdAt = 0;
+  const sides = [-0.6, -0.3, 0, 0.3, 0.6].map(pan => {
+    const side = new StereoPannerNode(ctx, { pan });
+    side.connect(soften);
+    return side;
+  });
+  function play(buffer, at, gain, across, most) {
+    crowd *= Math.exp(-Math.max(0, at - crowdAt) / 0.6);
+    crowdAt = Math.max(crowdAt, at);
+    if (crowd > most) return;
+    crowd++;
+    const source = new AudioBufferSourceNode(ctx, { buffer });
+    const level = new GainNode(ctx, { gain: gain / Math.sqrt(1 + crowd / 4) });
+    source.connect(level).connect(sides[Math.round(across * 4)]);
+    source.start(at);
+  }
+
+  return {
+    out,
+    // across is 0 at the left and 1 at the right; rested is 0 just after a bead rang, and grows to 1.
+    updated({ note, across, rested, was, is, at }) {
+      if ((is & ~was) !== 0) play(chimes[note], at, 0.16 + 0.44 * rested, across, 30);
+      else if (was !== is) play(hushes[note], at, 0.05 + 0.11 * rested, across, 18);
+      else play(tick, at, 0.05, across, 18);
+    },
+  };
+}
+</script>
+
+<script id="glass-work">
+'use strict';
+// Draws glows, strands of light and glass beads, in CSS pixels, into light that
+// can be brighter than white, then brings that down to the screen.
+// Light is five levels, one for each colour a word can hold, and a sixth of plain white.
+const HUES = [[1, 0.45, 0.07], [0.12, 0.95, 0.42], [0.1, 0.5, 1], [0.5, 0.2, 1], [1, 0.2, 0.36], [0.75, 0.87, 1]];
+
+function createRenderer(canvas) {
+  const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
+  if (gl === null) throw new Error('This page draws with WebGL 2, and this browser would not start it.');
+
+  const build = (vertex, fragment) => {
+    const program = gl.createProgram();
+    for (const [type, body] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, `#version 300 es\nprecision highp float;\n${body}`);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(program));
+    const places = new Map();
+    const at = name => {
+      if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name));
+      return places.get(name);
+    };
+    return {
+      at,
+      use(values) {
+        gl.useProgram(program);
+        for (const [name, value] of Object.entries(values)) {
+          if (typeof value === 'number') gl.uniform1f(at(name), value);
+          else gl.uniform2f(at(name), value[0], value[1]);
+        }
+      },
+    };
+  };
+
+  const PLACE = 'uniform vec2 size; vec4 place(vec2 p) { return vec4(p / size * vec2(2., -2.) + vec2(-1., 1.), 0., 1.); }';
+  // Several colours at once lie side by side, as in an opal, rather than adding up to white.
+  const OPAL = `const vec3 hues[6] = vec3[6](${HUES.map(hue => `vec3(${hue.map(c => c.toFixed(3))})`)});
+    vec3 opal(vec4 some, vec2 rest, float phase) {
+      float level[6] = float[6](some.x, some.y, some.z, some.w, rest.x, rest.y), most = 0., weight = 1e-6;
+      vec3 sum = vec3(0.);
+      for (int i = 0; i < 6; i++) {
+        float near = .5 + .5 * cos(phase - float(i) * 1.2566), here = level[i] * (.004 + near * near);
+        sum += hues[i] * here;
+        weight += here;
+        most = max(most, level[i]);
+      }
+      return sum / weight * most;
+    }`;
+  const CORNER = 'vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.;';
+
+  const shapes = {
+    glow: {
+      vertices: 4,
+      layout: [3, 4, 2],
+      program: build(`${PLACE}
+        layout(location=0) in vec3 a; // x, y, radius
+        layout(location=1) in vec4 b;
+        layout(location=2) in vec2 c;
+        out vec2 uv; flat out vec4 some; flat out vec2 rest;
+        void main() { ${CORNER} uv = corner; some = b; rest = c; gl_Position = place(a.xy + corner * a.z); }`, `${OPAL}
+        in vec2 uv; flat in vec4 some; flat in vec2 rest; out vec4 colour;
+        void main() {
+          float d = length(uv);
+          float soft = (1. / (1. + 14. * d * d) - .0667) * smoothstep(1., .4, d);
+          colour = vec4(opal(some, rest, atan(uv.y, uv.x)) * soft, 0.);
+        }`),
+    },
+    ring: {
+      vertices: 4,
+      layout: [3, 4, 2],
+      program: build(`${PLACE}
+        layout(location=0) in vec3 a; // x, y, radius
+        layout(location=1) in vec4 b;
+        layout(location=2) in vec2 c;
+        out vec2 uv; flat out float radius; flat out vec4 some; flat out vec2 rest;
+        void main() { ${CORNER} uv = corner * (a.z + 4.); radius = a.z; some = b; rest = c; gl_Position = place(a.xy + uv); }`, `${OPAL}
+        in vec2 uv; flat in float radius; flat in vec4 some; flat in vec2 rest; out vec4 colour;
+        void main() {
+          float off = length(uv) - radius;
+          colour = vec4(opal(some, rest, atan(uv.y, uv.x)) * exp(-off * off * .8), 0.);
+        }`),
+    },
+    strand: {
+      vertices: 34,
+      layout: [4, 4, 4, 4, 2],
+      program: build(`${PLACE}
+        layout(location=0) in vec4 ends;
+        layout(location=1) in vec4 b; // bend point, from, to
+        layout(location=2) in vec4 c; // side, width, head, tail
+        layout(location=3) in vec4 d;
+        layout(location=4) in vec2 e;
+        out vec4 at; flat out vec4 some; flat out vec2 rest; flat out vec4 shape; flat out float len;
+        void main() {
+          float t = float(gl_VertexID >> 1) / 16., s = float(gl_VertexID & 1) * 2. - 1.;
+          vec2 p0 = ends.xy, p1 = ends.zw, m = b.xy;
+          float whole = max(1., distance(p0, p1)), pad = 5. / whole;
+          float u = mix(b.z - pad, b.w + pad, t);
+          vec2 p = mix(mix(p0, m, u), mix(m, p1, u), u);
+          vec2 along = normalize(mix(m - p0, p1 - m, clamp(u, 0., 1.)) + 1e-4);
+          vec2 across = vec2(-along.y, along.x);
+          float reach = c.y * 4.;
+          at = vec4((u - b.z) * whole, (b.w - u) * whole, s * reach, u * whole);
+          some = d; rest = e; shape = c; len = (b.w - b.z) * whole;
+          gl_Position = place(p + across * (c.x + s * reach));
+        }`, `${OPAL}
+        in vec4 at; flat in vec4 some; flat in vec2 rest; flat in vec4 shape; flat in float len; out vec4 colour;
+        void main() {
+          float w = shape.y, y = at.z / w;
+          float edge = exp(-y * y * 3.) + .16 * exp(-y * y * .35) * smoothstep(4., 2., abs(y));
+          float from = shape.w > 0. ? smoothstep(-2., min(26., len * .8), at.x) : smoothstep(-.7, .7, at.x);
+          float to = smoothstep(-1.5, 1., at.y);
+          float head = shape.z * exp(-max(0., at.y) / 9.) * 2.6;
+          colour = vec4(opal(some, rest, at.w / 7.) * edge * from * to * (1. + head), 0.);
+        }`),
+    },
+    bead: {
+      vertices: 4,
+      layout: [4, 4, 4, 2],
+      program: build(`${PLACE}
+        layout(location=0) in vec4 a; // x, y, radius, seed
+        layout(location=1) in vec4 b; // tint, phase
+        layout(location=2) in vec4 c;
+        layout(location=3) in vec2 e;
+        out vec2 uv; flat out vec3 self; flat out vec3 tint; flat out vec4 some; flat out vec2 rest;
+        void main() { ${CORNER} uv = corner * 1.12; self = vec3(a.zw, b.w); tint = b.xyz; some = c; rest = e; gl_Position = place(a.xy + uv * a.z); }`, `${OPAL}
+        in vec2 uv; flat in vec3 self; flat in vec3 tint; flat in vec4 some; flat in vec2 rest; out vec4 colour;
+        void main() {
+          float d = length(uv), soft = 1.2 / self.x;
+          float cover = smoothstep(1. + soft * .5, 1. - soft * .5, d);
+          if (cover <= 0.) discard;
+          d = min(d, .999);
+          vec3 n = vec3(uv, sqrt(1. - d * d));
+          float rim = pow(1. - n.z, 2.6);
+
+          // A twist of colour inside, bent by the glass over it.
+          float turn = self.y * 6.283;
+          vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * uv * (.72 + .5 * d * d);
+          float wave = q.x + .24 * sin(q.y * 3.4 + self.y * 20.);
+          float twist = exp(-wave * wave * 34.) + .55 * exp(-pow(wave - .34, 2.) * 70.) + .4 * exp(-pow(wave + .37, 2.) * 90.);
+          twist *= smoothstep(1., .55, d);
+
+          // Lamp above left; the glass gathers it below right.
+          float gather = pow(max(0., dot(n, normalize(vec3(.52, .62, .5)))), 3.5) * smoothstep(1.02, .7, d);
+          vec2 h = mat2(.82, .57, -.57, .82) * (uv - vec2(-.36, -.44));
+          h.y += h.x * h.x * .9;
+          float lamp = smoothstep(.3, .16, abs(h.x)) * smoothstep(.13, .04, abs(h.y)) + .22 * exp(-dot(h, h) * 9.);
+          float glint = exp(-dot(uv - vec2(.42, .5), uv - vec2(.42, .5)) * 70.);
+
+          vec3 body = tint * (.008 + .2 * gather + .06 * twist) + tint * rim * .09 + vec3(.5, .62, 1.) * rim * .05;
+          vec3 shine = vec3(.8, .88, 1.) * (lamp * .5 + glint * .14);
+          vec3 lit = opal(some, rest, wave * 2.8 + self.z), deep = lit * lit;
+          vec3 glow = (lit * .9 + .22 * max(lit.r, max(lit.g, lit.b))) * 3.2 * exp(-d * d * 5.5) + deep * (.34 + 1.1 * twist + 1.3 * rim + .7 * gather) + lit * .10;
+          colour = vec4((body + shine + glow) * cover, cover * .94);
+        }`),
+    },
+  };
+
+  for (const shape of Object.values(shapes)) {
+    shape.per = shape.layout.reduce((sum, width) => sum + width);
+    shape.data = new Float32Array(shape.per * 256);
+    shape.count = 0;
+    shape.buffer = gl.createBuffer();
+    shape.vao = gl.createVertexArray();
+    gl.bindVertexArray(shape.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, shape.buffer);
+    let offset = 0;
+    shape.layout.forEach((width, i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, width, gl.FLOAT, false, shape.per * 4, offset * 4);
+      gl.vertexAttribDivisor(i, 1);
+      offset += width;
+    });
+  }
+  const empty = gl.createVertexArray();
+
+  const screen = build(`void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0., 1.); }`, `
+    uniform sampler2D scene; uniform sampler2D glows; uniform vec2 pixels; uniform float veil; out vec4 colour;
+    float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
+    void main() {
+      vec2 p = gl_FragCoord.xy / pixels - vec2(.42, .6);
+      p.x *= min(1., pixels.x / pixels.y);
+      vec3 dark = mix(vec3(.0030, .0040, .0105), vec3(.0007, .0008, .0022), smoothstep(0., .75, length(p)));
+      vec4 sharp = texelFetch(scene, ivec2(gl_FragCoord.xy), 0);
+      vec3 light = (sharp.rgb + texture(glows, gl_FragCoord.xy / pixels).rgb * (1. - sharp.a)) * veil + dark;
+      light = 1. - exp(-light * 1.25);
+      light = mix(light * 12.92, 1.055 * pow(light, vec3(1. / 2.4)) - .055, step(.0031308, light));
+      colour = vec4(light + (noise(gl_FragCoord.xy) - .5) / 255., 1.);
+    }`);
+
+  // Glows are so soft that a quarter of the pixels each way will do, which spares a phone.
+  const deep = gl.getExtension('EXT_color_buffer_float') ?? gl.getExtension('EXT_color_buffer_half_float');
+  const layer = (unit, filter) => {
+    const texture = gl.createTexture(), frame = gl.createFramebuffer();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    for (const [name, value] of [['MIN_FILTER', filter], ['MAG_FILTER', filter], ['WRAP_S', 'CLAMP_TO_EDGE'], ['WRAP_T', 'CLAMP_TO_EDGE']]) {
+      gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${name}`], gl[value]);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    let width, height;
+    return {
+      resize(...pixels) {
+        [width, height] = pixels.map(Math.ceil);
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        if (deep !== null) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+        else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      },
+      begin() {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+        gl.viewport(0, 0, width, height);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      },
+    };
+  };
+  const sharp = layer(0, 'NEAREST'), glows = layer(1, 'LINEAR');
+  screen.use({});
+  gl.uniform1i(screen.at('scene'), 0);
+  gl.uniform1i(screen.at('glows'), 1);
+  gl.clearColor(0, 0, 0, 0);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+  let size = [1, 1];
+  function flush(...names) {
+    for (const shape of names.map(name => shapes[name])) {
+      if (shape.count === 0) continue;
+      shape.program.use({ size });
+      gl.bindVertexArray(shape.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, shape.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, shape.data.subarray(0, shape.count * shape.per), gl.STREAM_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, shape.vertices, shape.count);
+      shape.count = 0;
+    }
+  }
+
+  return {
+    resize(width, height, density) {
+      size = [width, height];
+      canvas.width = Math.round(width * density);
+      canvas.height = Math.round(height * density);
+      sharp.resize(canvas.width, canvas.height);
+      glows.resize(width / 2, height / 2);
+    },
+    // Every shape is where it is, then its light.
+    add(name, levels, bright, ...place) {
+      const shape = shapes[name];
+      if ((shape.count + 1) * shape.per > shape.data.length) {
+        const more = new Float32Array(shape.data.length * 2);
+        more.set(shape.data);
+        shape.data = more;
+      }
+      let at = shape.count++ * shape.per;
+      for (const value of place) shape.data[at++] = value;
+      for (let i = 0; i < 6; i++) shape.data[at++] = levels[i] * bright;
+    },
+    begin: sharp.begin,
+    // Draws what has been added, over what was drawn before it. Glows lie under it all.
+    flush: () => flush('strand', 'bead', 'ring'),
+    end(veil) {
+      glows.begin();
+      flush('glow');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.bindVertexArray(empty);
+      screen.use({ pixels: [canvas.width, canvas.height], veil });
+      gl.disable(gl.BLEND);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.BLEND);
+    },
+  };
+}
+</script>
+
+<script id="hands">
+'use strict';
+const canvas = document.querySelector('canvas');
+const againButton = document.querySelector('#again');
+const soundButton = document.querySelector('#sound');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+const BEAT = 0.07;       // seconds; every thread takes a whole number of these
+const STRETCH = 25;      // length of thread the news covers in a beat
+const TAP = 0.12;        // the shortest touch
+const MOST_BEADS = 36;
+const MOST_THREADS = 54;
+
+const LEVELS = Array.from({ length: 32 }, (_, word) => HUES.map((_, i) => word >> i & 1));
+const WHITE = [0, 0, 0, 0, 0, 1];
+
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+const mix = (a, b, t) => a + (b - a) * t;
+const near = (rate, dt) => 1 - Math.exp(-dt / rate);
+
+let net, looks, bends;   // looks: bead -> how it is drawn; bends: thread -> its curve
+let changed, invited = false;
+let lifts = [];          // touches that have ended, but not yet been long enough
+const pointers = new Map();
+let scraps = [];         // cut threads, on their way out
+let slashes = [];
+
+// ---- Where things are
+
+const view = { width: 1, height: 1, scale: 1, turn: 0 };
+
+function toScreen({ x, y }) {
+  const c = Math.cos(view.turn) * view.scale, s = Math.sin(view.turn) * view.scale;
+  return { x: x * c - y * s + view.width / 2, y: x * s + y * c + view.height / 2 };
+}
+
+function toWorld({ x, y }) {
+  const c = Math.cos(view.turn) / view.scale, s = Math.sin(view.turn) / view.scale;
+  const dx = x - view.width / 2, dy = y - view.height / 2;
+  return { x: dx * c + dy * s, y: dy * c - dx * s };
+}
+
+// Turning a phone turns the picture back again, so beads stay where they are on the glass.
+function resize() {
+  const { clientWidth: width, clientHeight: height } = canvas;
+  view.width = width;
+  view.height = height;
+  view.turn = -(window.screen.orientation?.angle ?? 0) * Math.PI / 180;
+  view.scale = 1;
+  const wide = width > height;
+  let scale = clamp(Math.min(width / (wide ? 700 : 375), height / (wide ? 375 : 640)), 0.5, 1.6);
+  if (looks !== undefined) {
+    for (const look of looks.values()) {
+      const { x, y } = toScreen(look);
+      const [across, down] = [Math.abs(x - width / 2), Math.abs(y - height / 2)];
+      scale = Math.min(scale, (width / 2 - 26) / Math.max(1, across), (height / 2 - 26) / Math.max(1, down));
+    }
+  }
+  view.scale = scale;
+  renderer.resize(width, height, Math.min(window.devicePixelRatio, 2));
+}
+
+// Higher on the screen is higher in pitch, and smaller.
+const noteAt = y => Math.round(clamp(1.06 - 1.12 * y / view.height, 0, 1) * TOP_NOTE);
+const radiusOf = note => 21 - note * 0.75;
+
+function curve(from, to, bend) {
+  const dx = to.x - from.x, dy = to.y - from.y, far = Math.hypot(dx, dy) + 1e-6;
+  return { x: (from.x + to.x) / 2 - dy / far * bend, y: (from.y + to.y) / 2 + dx / far * bend };
+}
+
+function pointOn(from, mid, to, u) {
+  const v = 1 - u;
+  return { x: v * v * from.x + 2 * v * u * mid.x + u * u * to.x, y: v * v * from.y + 2 * v * u * mid.y + u * u * to.y };
+}
+
+// ---- The net
+
+function addBead(spot, note = noteAt(spot.y)) {
+  const bead = net.add(glass.bead(1 << note % 5));
+  looks.set(bead, {
+    ...toWorld(spot), note, seed: Math.random(), tint: HUES[note % 5],
+    dx: 0, dy: 0, vx: 0, vy: 0, at: spot,
+    light: Array(6).fill(0), haze: Array(6).fill(0), fresh: 1, ring: 0, rungAt: -10, born: net.now, press: 0,
+  });
+  return bead;
+}
+
+function tie(a, b) {
+  const from = looks.get(a), to = looks.get(b);
+  const far = Math.hypot(from.x - to.x, from.y - to.y);
+  const thread = net.tie(a, b, BEAT * Math.max(2, Math.round(far / STRETCH)));
+  bends.set(thread, { rest: (Math.random() - 0.5) * far * 0.09, bend: 0, speed: 0, mid: { x: 0, y: 0 }, fresh: 1 });
+}
+
+const tied = (a, b) => [...net.threads.values()].some(([{ from, to }]) => (from === a && to === b) || (from === b && to === a));
+
+// A ring, and a tail hanging off it.
+function firstNet() {
+  net = createNet(updated);
+  looks = new Map();
+  bends = new Map();
+  lifts = [];
+  scraps = [];
+  changed = false;
+  pointers.clear();
+  resize();
+  const wide = view.width > view.height;
+  const place = (x, y) => addBead({ x: view.width / 2 + x * view.scale, y: view.height / 2 + y * view.scale });
+  const middle = wide ? [-125, 0] : [0, -88];
+  const lean = wide ? -0.1 : Math.PI / 2 + 0.16;
+  const ring = Array.from({ length: 8 }, (_, i) => {
+    const angle = lean + i * Math.PI / 4;
+    return place(middle[0] + 124 * Math.cos(angle), middle[1] + 124 * Math.sin(angle));
+  });
+  ring.forEach((bead, i) => tie(bead, ring[(i + 1) % ring.length]));
+  const tail = wide ? [[92, 26], [172, -22], [252, 40]] : [[14, 116], [-44, 176], [36, 236]];
+  tail.reduce((last, [x, y]) => {
+    const bead = place(x, y);
+    tie(last, bead);
+    return bead;
+  }, ring[0]);
+  return ring[0];
+}
+
+// ---- Sound
+
+const audio = new AudioContext({ latencyHint: 'interactive' });
+const sound = createSound(audio);
+let muted = false, touched = false;
+let waiting; // the last chime from before the browser let sound start
+
+// A browser may allow sound only when the first touch ends, so this is asked at both ends.
+function wakeSound() {
+  touched = true;
+  soundButton.classList.remove('away');
+  if (audio.state !== 'running' && !document.hidden) audio.resume();
+}
+
+audio.addEventListener('statechange', () => {
+  if (audio.state === 'running' && waiting !== undefined && performance.now() - waiting.since < 400) {
+    sound.updated({ ...waiting, at: audio.currentTime });
+  }
+  waiting = undefined;
+});
+
+let hearing = 0; // the moment the ear is up to, in the net's time
+function updated(bead, was, is) {
+  const look = looks.get(bead);
+  const { note, at } = look;
+  const rested = 1 - Math.exp(-(net.now - look.rungAt) / 1.4);
+  if ((is & ~was) !== 0) {
+    look.ring = Math.max(look.ring, rested);
+    look.fresh *= 0.86;
+    look.rungAt = net.now;
+  }
+  if (muted) return;
+  const heard = { note, was, is, rested, across: clamp(at.x / view.width, 0, 1) };
+  if (audio.state === 'running') sound.updated({ ...heard, at: audio.currentTime + Math.max(0, 0.02 + net.now - hearing) });
+  else if (is > was) waiting = { ...heard, since: performance.now() };
+}
+
+soundButton.addEventListener('click', () => {
+  muted = !muted;
+  soundButton.setAttribute('aria-pressed', String(muted));
+  sound.out.gain.setTargetAtTime(muted ? 0 : 0.75, audio.currentTime, 0.03);
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) audio.suspend();
+  else if (touched) audio.resume();
+});
+
+// ---- Time
+
+let stamped;
+function pass(stamp) {
+  const dt = stamped === undefined ? 0 : clamp((stamp - stamped) / 1000, 0, 0.1);
+  stamped = Math.max(stamp, stamped ?? 0);
+  const until = net.now + dt;
+  hearing = until;
+  lifts.sort((a, b) => a.at - b.at);
+  while (lifts.length > 0 && lifts[0].at <= until) {
+    const { bead, at } = lifts.shift();
+    net.run(Math.max(net.now, at));
+    net.lift(bead);
+  }
+  net.run(until);
+  return dt;
+}
+
+// ---- Hands: press a bead, draw thread from one, swipe a thread to cut it
+
+const spotOf = event => ({ x: event.clientX, y: event.clientY });
+const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function beadNear(spot, reach) {
+  let best, least = Infinity;
+  for (const [bead, look] of looks) {
+    const far = apart(spot, look.at);
+    if (far < Math.max(reach, radiusOf(look.note) * view.scale + 6) && far < least) [best, least] = [bead, far];
+  }
+  return best;
+}
+
+const reachOf = event => event.pointerType === 'mouse' ? 0 : 28;
+
+canvas.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  canvas.setPointerCapture(event.pointerId);
+  wakeSound();
+  pass(event.timeStamp);
+  const spot = spotOf(event);
+  const bead = beadNear(spot, reachOf(event));
+  pointers.set(event.pointerId, { bead, spot, start: spot, since: net.now, drawing: false, target: undefined });
+  if (bead === undefined) {
+    pluck(spot);
+    return;
+  }
+  invited = true;
+  net.touch(bead);
+});
+
+canvas.addEventListener('pointermove', event => {
+  const pointer = pointers.get(event.pointerId);
+  const spot = spotOf(event);
+  if (pointer === undefined) {
+    if (event.pointerType === 'mouse') canvas.style.cursor = beadNear(spot, 0) !== undefined ? 'pointer' : '';
+    return;
+  }
+  if (pointer.bead !== undefined) {
+    const look = looks.get(pointer.bead);
+    if (apart(spot, look.at) > radiusOf(look.note) * view.scale + 16) pointer.drawing = true;
+    const target = pointer.drawing ? beadNear(spot, 34) : undefined;
+    pointer.target = target === pointer.bead ? undefined : target;
+  } else if (apart(spot, pointer.start) > 10) {
+    pass(event.timeStamp);
+    if (!pointer.drawing) {
+      // Begin a little behind the finger, for a swipe that started on the thread.
+      const far = apart(spot, pointer.start);
+      pointer.spot = { x: pointer.start.x - (spot.x - pointer.start.x) / far * 9, y: pointer.start.y - (spot.y - pointer.start.y) / far * 9 };
+      pointer.drawing = true;
+    }
+    slash(pointer.spot, spot);
+  }
+  pointer.spot = spot;
+});
+
+function letGo(event) {
+  const pointer = pointers.get(event.pointerId);
+  if (pointer === undefined) return;
+  pointers.delete(event.pointerId);
+  wakeSound();
+  pass(event.timeStamp);
+  const { bead, target, drawing, since, spot } = pointer;
+  if (bead === undefined) return;
+  let from = since;
+  if (drawing && event.type === 'pointerup' && net.threads.size < MOST_THREADS) {
+    const inside = { x: clamp(spot.x, 24, view.width - 24), y: clamp(spot.y, 24, view.height - 24) };
+    const end = target ?? (beadNear(spot, 34) === undefined && net.beads.size < MOST_BEADS ? addBead(inside) : undefined);
+    if (end !== undefined && !tied(bead, end)) {
+      tie(bead, end);
+      from = net.now; // long enough for word to set off down the new thread
+      changed = true;
+    }
+  }
+  lifts.push({ bead, at: Math.max(net.now, from + TAP) });
+}
+canvas.addEventListener('pointerup', letGo);
+canvas.addEventListener('pointercancel', letGo);
+
+const crosses = (a, b, c, d) => {
+  const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+};
+
+// A thread gives under a finger, which is a hint that it can be cut.
+function pluck(spot) {
+  for (const [thread, [{ from, to }]] of net.threads) {
+    const a = looks.get(from).at, b = looks.get(to).at, bow = bends.get(thread);
+    const least = Math.min(...[2, 3, 4, 5, 6].map(i => apart(spot, pointOn(a, bow.mid, b, i / 8))));
+    if (least < 22) bow.speed += 420 * (bow.rest < 0 ? -1 : 1);
+  }
+}
+
+function slash(from, to) {
+  slashes.push({ from, to, age: 0 });
+  for (const [thread, [{ from: a, to: b }]] of net.threads) {
+    const start = looks.get(a).at, end = looks.get(b).at, { mid } = bends.get(thread);
+    for (let i = 0, last = start; i < 8; i++) {
+      const next = pointOn(start, mid, end, (i + 1) / 8);
+      if (crosses(from, to, last, next)) {
+        cut(thread, (i + 0.5) / 8, Math.sign((next.x - last.x) * (to.y - from.y) - (next.y - last.y) * (to.x - from.x)));
+        break;
+      }
+      last = next;
+    }
+  }
+}
+
+function cut(thread, u, way) {
+  const [ab] = net.threads.get(thread);
+  const [a, b] = [ab.from, ab.to];
+  const light = strandsOf(thread).reduce((sum, { word, from, to }) => sum.map((level, i) => level + LEVELS[word][i] * (to - from)), Array(6).fill(0));
+  scraps.push({ from: looks.get(a), to: looks.get(b), mid: bends.get(thread).mid, u, way, light, age: 0 });
+  bends.delete(thread);
+  net.cut(thread);
+  changed = true;
+}
+
+for (const type of ['touchstart', 'touchmove', 'gesturestart', 'wheel', 'dblclick', 'contextmenu', 'selectstart', 'dragstart']) {
+  document.addEventListener(type, event => {
+    if (event.target === canvas || type.startsWith('gesture') || type === 'touchmove') event.preventDefault();
+  }, { passive: false });
+}
+
+let veil = 0, clearing = false;
+againButton.addEventListener('click', () => { clearing = true; });
+
+// ---- Drawing: beads, and the words travelling between them
+
+// The stretches of one thread that carry light, each way.
+function strandsOf(thread) {
+  const strands = [];
+  net.threads.get(thread).forEach(({ to, flight, delay }, side) => {
+    let word = to.heard.get(thread), end = 1, ahead = word;
+    for (let i = 0; i <= flight.length; i++) {
+      const start = i < flight.length ? clamp(1 - (flight[i].at - net.now) / delay, 0, end) : 0;
+      if (word !== 0) strands.push({ word, from: start, to: end, side, news: end < 1 ? word & ~ahead : 0, tail: start > 0 && flight[i].word === 0 });
+      ahead = word;
+      if (i < flight.length) word = flight[i].word;
+      end = start;
+    }
+  });
+  return strands;
+}
+
+function moveBeads(dt, seconds) {
+  for (const [bead, look] of looks) {
+    const home = toScreen(look);
+    const pull = { x: 0, y: 0 };
+    for (const { bead: held, drawing, spot } of pointers.values()) {
+      if (held !== bead) continue;
+      const far = apart(spot, home), lean = Math.min(far * 0.22, 9) / (far + 1e-6);
+      if (drawing || far > 6) { pull.x += (spot.x - home.x) * lean; pull.y += (spot.y - home.y) * lean; }
+    }
+    if (calm.matches) {
+      look.at = home;
+      continue;
+    }
+    pull.x += Math.sin(seconds * 0.41 + look.seed * 40) * 2.2;
+    pull.y += Math.sin(seconds * 0.33 + look.seed * 70) * 2.6;
+    look.vx += ((pull.x - look.dx) * 130 - look.vx * 9) * dt;
+    look.vy += ((pull.y - look.dy) * 130 - look.vy * 9) * dt;
+    look.dx += look.vx * dt;
+    look.dy += look.vy * dt;
+    look.at = { x: home.x + look.dx, y: home.y + look.dy };
+  }
+  for (const [thread, [{ from, to }]] of net.threads) {
+    const bow = bends.get(thread);
+    bow.speed += ((bow.rest - bow.bend) * 260 - bow.speed * 5) * dt;
+    bow.bend = calm.matches ? bow.rest : bow.bend + bow.speed * dt;
+    bow.mid = curve(looks.get(from).at, looks.get(to).at, bow.bend * view.scale);
+  }
+}
+
+const SILK = 0.045;
+
+function draw(dt, seconds) {
+  const size = view.scale;
+  renderer.begin();
+
+  for (const [bead, look] of looks) {
+    const light = LEVELS[bead.kind.light(bead)];
+    // Light that keeps changing settles to a glow, so a boil shimmers and does not flash.
+    look.fresh += (1 - look.fresh) * near(1.2, dt);
+    const slow = calm.matches ? 5 : 1, fade = mix(1.6, 0.2, look.fresh);
+    for (let c = 0; c < 5; c++) {
+      look.light[c] += (light[c] - look.light[c]) * near((light[c] > look.light[c] ? 0.02 : fade) * slow, dt);
+      look.haze[c] += (light[c] - look.haze[c]) * near(light[c] > look.haze[c] ? 0.25 : 0.9, dt);
+    }
+    look.ring *= Math.exp(-dt / 0.22);
+    const held = [...pointers.values()].some(pointer => pointer.bead === bead || pointer.target === bead);
+    look.press += ((held ? 1 : 0) - look.press) * near(0.06, dt);
+    const { x, y } = look.at, radius = radiusOf(look.note) * size;
+    renderer.add('glow', look.haze, 0.075, x, y, radius * 9);
+    renderer.add('glow', look.light, 0.55, x, y, radius * 3);
+    renderer.add('glow', LEVELS[bead.colour], 0.05, x + radius * 0.55, y + radius * 0.75, radius * 2.4);
+  }
+
+  const strand = (from, mid, to, a, b, side, width, head, tail, levels, bright) =>
+    renderer.add('strand', levels, bright, from.x, from.y, to.x, to.y, mid.x, mid.y, a, b, side, width, head, tail);
+
+  for (const [thread, [{ from, to }]] of net.threads) {
+    const a = looks.get(from).at, b = looks.get(to).at, bow = bends.get(thread), { mid } = bow;
+    let sparks = 0;
+    strand(a, mid, b, 0, 1, 0, 1.5 * size, 0, 0, WHITE, SILK);
+    for (const { word, from: start, to: end, side, news, tail } of strandsOf(thread)) {
+      const offset = 1.5 * size;
+      if (calm.matches) strand(a, mid, b, 0, 1, side === 0 ? offset : -offset, 2 * size, 0, 0, LEVELS[word], 0.5 * (end - start));
+      else {
+        const [near, far] = side === 0 ? [a, b] : [b, a];
+        strand(near, mid, far, start, end, offset, 2 * size, news !== 0 ? bow.fresh : 0, +tail, LEVELS[word], 0.7);
+        if (news !== 0) {
+          sparks++;
+          const { x, y } = pointOn(near, mid, far, end);
+          renderer.add('glow', LEVELS[news], 0.8 * bow.fresh ** 2, x, y, 26 * size);
+        }
+      }
+    }
+    bow.fresh += ((1 - bow.fresh) / 1.2 - bow.fresh * sparks * 0.9) * dt;
+  }
+
+  for (const scrap of scraps) {
+    scrap.age += dt;
+    const t = scrap.age / 0.5, back = calm.matches ? 0 : 1 - (1 - t) ** 3, dim = Math.max(0, 1 - t);
+    const { from, to, mid, u, light } = scrap;
+    const loose = pointOn(from.at, mid, to.at, u);
+    const fall = { x: loose.x, y: loose.y + back * 14 };
+    for (const [end, share] of [[from.at, u], [to.at, 1 - u]]) {
+      const tip = { x: mix(fall.x, end.x, back * 0.8), y: mix(fall.y, end.y, back * 0.8) };
+      strand(end, curve(end, tip, scrap.way * 16 * back * share), tip, 0, 1, 0, 1.6 * size, 0, 0, light.map((level, i) => level * 0.4 + WHITE[i] * SILK), dim);
+    }
+  }
+  scraps = scraps.filter(({ age }) => age < 0.5);
+
+  for (const { bead, drawing, spot, target } of pointers.values()) {
+    if (bead === undefined || !drawing) continue;
+    const from = looks.get(bead), end = target === undefined ? spot : looks.get(target).at;
+    const full = net.threads.size >= MOST_THREADS || (target === undefined && net.beads.size >= MOST_BEADS);
+    strand(from.at, curve(from.at, end, 0), end, 0, 1, 0, 1.6 * size, 0, 0, LEVELS[bead.colour], full ? 0.05 : 0.22);
+    if (target === undefined && !full) {
+      const note = noteAt(spot.y);
+      renderer.add('bead', LEVELS[1 << note % 5], 0.1, spot.x, spot.y, radiusOf(note) * size, 0.3, ...HUES[note % 5], 0);
+    }
+  }
+  renderer.flush();
+
+  for (const look of looks.values()) {
+    const grown = calm.matches ? 1 : 1 - Math.exp(-(net.now - look.born) * 9) * Math.cos((net.now - look.born) * 16);
+    const radius = radiusOf(look.note) * size * grown * (1 + 0.1 * look.press + 0.05 * look.ring);
+    const bright = 0.8 + 0.35 * look.ring + 0.25 * look.press;
+    renderer.add('bead', look.light, bright, look.at.x, look.at.y, radius, look.seed, ...look.tint, seconds * 0.3);
+  }
+
+  if (!invited) {
+    const { x, y } = looks.get(inviting).at, t = calm.matches ? 0.5 : seconds / 2.6 % 1;
+    const glow = 0.13 * Math.sin(Math.PI * t) ** 2;
+    renderer.add('ring', WHITE, glow, x, y, mix(54, 24, t) * size);
+  }
+
+  for (const cutting of slashes) {
+    const bright = Math.max(0, 1 - cutting.age / 0.22) * 0.35;
+    strand(cutting.from, curve(cutting.from, cutting.to, 0), cutting.to, 0, 1, 0, 1.5, 0, 0, WHITE, bright);
+    cutting.age += dt;
+  }
+  slashes = slashes.filter(({ age }) => age < 0.22);
+  renderer.flush();
+  renderer.end(veil);
+}
+
+let renderer = createRenderer(canvas);
+let inviting = firstNet();
+
+function frame(stamp) {
+  const dt = pass(stamp);
+  veil = clamp(veil + (clearing ? -dt / 0.3 : dt / 0.8), 0, 1);
+  if (clearing && veil === 0) {
+    clearing = false;
+    inviting = firstNet();
+  }
+  againButton.classList.toggle('away', !changed);
+  moveBeads(dt, stamp / 1000);
+  draw(dt, stamp / 1000);
+  requestAnimationFrame(frame);
+}
+
+new ResizeObserver(resize).observe(canvas);
+window.screen.orientation?.addEventListener('change', resize);
+canvas.addEventListener('webglcontextlost', event => event.preventDefault());
+canvas.addEventListener('webglcontextrestored', () => {
+  renderer = createRenderer(canvas);
+  resize();
+});
+requestAnimationFrame(frame);
+</script>
