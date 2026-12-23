@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Message in a Sock</title>
+<meta name="description" content="An audio treasure hunt, made for Global Game Jam 2021.">
+<link rel="icon" href="favicon.png">
+<link rel="preload" as="image" href="pictures/desk.webp">
+<link rel="preload" as="image" href="pictures/title.webp">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+
+  /* The game is 1920 by 1080. --u is one of its pixels. */
+  #stage { --u: min(100dvw / 1920, 100dvh / 1080); --turn: 0deg; position: fixed; top: 50%; left: 50%; width: calc(1920 * var(--u)); height: calc(1080 * var(--u)); transform: translate(-50%, -50%) rotate(var(--turn)); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; transition: opacity .3s .4s; }
+  /* An upright phone gets the picture sideways, as big as it goes, and is turned by hand. */
+  @media (orientation: portrait) and (pointer: coarse) { #stage { --u: min(100dvh / 1920, 100dvw / 1080); --turn: 90deg; } }
+  #stage.waiting { opacity: .6; cursor: progress; }
+
+  /* Everything is placed by its centre, and its picture keeps its own size there. */
+  #stage :where(img, button, .sock) { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); translate: -50% -50%; }
+  img { pointer-events: none; }
+  button { padding: 0; border: 0; background: none; cursor: pointer; }
+  #stage button img { left: 50%; top: 50%; }
+  @media (pointer: coarse) { button::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; } }
+
+  button :is(.hover, .pressed), button:active:has(.pressed) :is(.normal, .hover) { visibility: hidden; }
+  button:is(:focus-visible, .under):not(:active) .hover, button:active .pressed { visibility: visible; }
+  button:focus { outline: none; }
+  button:focus-visible:not(:has(.hover)) { outline: 3px solid #fff; }
+
+  .title { animation: drift 4s cubic-bezier(.3333, 0, .6667, 1) infinite alternate; }
+  @keyframes drift { to { transform: translateY(calc(50 * var(--u))); } }
+  .sock { animation: spin 3.5s linear both; }
+  @keyframes spin { from { transform: rotate(0deg) scale(.0742692); } to { transform: rotate(2160deg) scale(1); } }
+</style>
+<main id="stage"></main>
+<script type="module">
+const stage = document.querySelector("#stage");
+
+// Pictures and sounds, each fetched once. One that fails is fetched again when it's next asked for.
+const once = (fetchOne) => {
+  const asked = new Map();
+  return (name) => {
+    if (!asked.has(name)) asked.set(name, fetchOne(name).catch((error) => { asked.delete(name); throw error; }));
+    return asked.get(name);
+  };
+};
+const pictures = new Map(), sounds = new Map();
+const picture = once(async (name) => {
+  const image = new Image();
+  image.decoding = "sync";
+  image.draggable = false;
+  image.alt = "";
+  image.src = `pictures/${name}.webp`;
+  await image.decode();
+  pictures.set(name, image);
+});
+const audio = new AudioContext();
+const sound = once(async (name) => {
+  const response = await fetch(`sounds/${name}.mp3`);
+  if (!response.ok) throw new Error(`${name}.mp3: ${response.status}`);
+  sounds.set(name, await audio.decodeAudioData(await response.arrayBuffer()));
+});
+
+// The browser holds the audio clock until the first touch, and we hold it while the page is out of sight. Everything timed runs on it.
+if (navigator.audioSession !== undefined) navigator.audioSession.type = "playback"; // heard with an iPhone's switch on silent
+const wake = () => { if (audio.state !== "running" && !document.hidden) audio.resume(); };
+for (const touch of ["pointerdown", "pointerup", "keydown", "click"]) addEventListener(touch, wake, true);
+document.addEventListener("visibilitychange", () => document.hidden ? audio.suspend() : wake());
+
+const players = new Map();
+function play(name, { on = name, decibels = 0, loop = false } = {}) {
+  players.get(on)?.stop();
+  const source = new AudioBufferSourceNode(audio, { buffer: sounds.get(name), loop });
+  source.connect(new GainNode(audio, { gain: 10 ** (decibels / 20) })).connect(audio.destination);
+  source.start();
+  players.set(on, source);
+}
+
+let due = [];
+const after = (seconds, act) => due.push({ at: audio.currentTime + seconds, act });
+(function tick() {
+  const now = due.filter(({ at }) => at <= audio.currentTime);
+  due = due.filter((each) => !now.includes(each));
+  for (const { act } of now) act();
+  requestAnimationFrame(tick);
+})();
+
+function clear() {
+  for (const player of players.values()) player.stop();
+  players.clear();
+  due = [];
+}
+
+const at = (element, [x, y, w, h]) => {
+  for (const [name, value] of Object.entries({ x, y, w, h })) element.style.setProperty(`--${name}`, value);
+  return element;
+};
+function put(name, x = 960, y = 540, alt = "") {
+  const image = pictures.get(name).cloneNode();
+  image.alt = alt;
+  return at(image, [x, y, image.naturalWidth, image.naturalHeight]);
+}
+// looks: the picture for each of normal, hover and pressed. Like the original, the box takes the click and the picture may be bigger.
+function button(label, [left, top, right, bottom], looks, act) {
+  const made = at(document.createElement("button"), [(left + right) / 2, (top + bottom) / 2, right - left, bottom - top]);
+  made.ariaLabel = label;
+  for (const [look, name] of Object.entries(looks)) {
+    const image = put(name);
+    image.className = look;
+    made.append(image);
+  }
+  made.addEventListener("click", act);
+  return made;
+}
+const arrow = (label, box, act) => button(label, box, { normal: `${label.toLowerCase()}_unpressed`, pressed: `${label.toLowerCase()}_pressed` }, act);
+const ESC = [18.404, 13.6792, 90.404, 80.6792];
+
+const TIMES = [0, 2.1, 5.03479, 6.9, 9.3, 11.2, 14.523, 16, 21.8664, 26.1, 28.2, 30.5, 34.3, 37.538, 38.9005, 40.4629, 41.9, 42.9];
+const FRAMES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19].map((n) => `cutscene${String(n).padStart(2, "0")}`);
+const CUTSCENE_LASTS = 44.1;
+
+const ARROWS = {
+  Left: [18.2864, 570.083, 76.2864, 617.083],
+  Right: [1822.86, 576.382, 1876.86, 629.382],
+  Forward: [1033.68, 181.639, 1129.68, 215.639],
+  Back: [909.643, 998.967, 1003.64, 1039.97],
+};
+const thing = (label, name, box, noise, decibels = 0, hover = "normal", pressed = "pressed") => ({ label, box, noise, decibels, looks: { hover: `${name}_${hover}`, pressed: `${name}_${pressed}` } });
+const PLACES = {
+  bigrocks: { music: "seagulls", ways: { Left: "boats", Right: "roots", Forward: "point" }, things: [
+    thing("Gap", "bigrocks_gap", [1106.49, 560.623, 1146.49, 600.623], "gap"),
+    thing("Red rock", "bigrocks_redrock", [1021.41, 894.973, 1063.41, 931.973], "redrock"),
+    thing("Water rock", "bigrocks_waterrock", [1260.46, 775.62, 1326.46, 818.62], "waterrock", 2.552),
+  ] },
+  boats: { music: "seagulls", ways: { Right: "bigrocks" }, things: [
+    thing("Seaweed", "boats_seaweed", [1041.47, 909.488, 1432.47, 989.488], "seaweed"),
+    thing("Boat", "boats_boat", [247.728, 355.728, 836.728, 705.728], "boat", 6.38),
+  ] },
+  point: { music: "wind-and-waves", ways: { Back: "bigrocks" }, things: [
+    { ...thing("Hole", "point_hole", [1428.46, 945.404, 1600.46, 1043.4], "hole", 8.294, "pressed", "normal"), treasure: true },
+  ] },
+  shoe: { music: "cicadas", ways: { Right: "fire", Back: "roots" }, things: [
+    thing("Shoe", "shoe_shoe", [1204.16, 502.263, 1311.16, 614.263], "shoe"),
+  ] },
+  fire: { music: "drums", ways: { Left: "shoe" }, things: [] },
+  roots: { music: "cicadas", ways: { Left: "bigrocks", Forward: "shoe" }, things: [
+    thing("Roots on the left", "roots_left", [377.507, 265.673, 768.507, 507.673], "roots-left"),
+    thing("Roots on the right", "roots_right", [1573.53, 164.874, 1906.53, 323.874], "roots-right"),
+  ] },
+};
+const UI = ["esc", "left", "right", "forward", "back"].flatMap((name) => [`${name}_unpressed`, `${name}_pressed`]);
+
+const NEEDS = {
+  menu: { pictures: ["desk", "title", "play", "play_pressed", "esc_unpressed", "esc_pressed"], sounds: [] },
+  cutscene: { pictures: FRAMES.slice(0, 1), sounds: ["cutscene"] },
+  end: { pictures: ["endscreen", "replay_unpressed"], sounds: [] },
+  treasure: { pictures: ["sock", "message_normal", "message_pressed"], sounds: ["sock", "paper"] },
+};
+for (const [name, { music, things }] of Object.entries(PLACES)) NEEDS[name] = { pictures: [name, ...UI, ...things.flatMap(({ looks }) => Object.values(looks))], sounds: [music, ...things.map(({ noise }) => noise)] };
+const fetchAll = (needs) => Promise.all([...needs.pictures.map(picture), ...needs.sounds.map(sound)]);
+
+let asked = 0, escape;
+// Shows a screen once all it needs is here, however often it has to ask. A later call wins.
+async function go(needs, show) {
+  const mine = ++asked;
+  stage.classList.add("waiting");
+  for (let here = false; !here && mine === asked;) {
+    here = await Promise.all(needs.map((name) => fetchAll(NEEDS[name]))).then(() => true, () => new Promise((again) => setTimeout(again, 1000, false)));
+  }
+  if (mine !== asked) return;
+  stage.classList.remove("waiting");
+  show();
+}
+
+const menu = () => go(["menu"], () => {
+  clear();
+  const title = put("title", 945.502 + 65.8961, 214.103 + 97.8947, "Message in a Sock, an audio treasure hunt");
+  title.className = "title";
+  escape = () => location.assign("/");
+  stage.replaceChildren(put("desk"), title, arrow("Esc", ESC, escape), button("Play!", [835.116, 667.265, 1080.12, 848.265], { normal: "play", pressed: "play_pressed" }, cutscene));
+  const mine = asked;
+  sound("cicadas").then(() => { if (mine === asked) play("cicadas", { loop: true }); }, console.warn);
+});
+
+const cutscene = () => go(["cutscene"], () => {
+  clear();
+  escape = undefined;
+  stage.replaceChildren(put(FRAMES[0]));
+  play("cutscene", { decibels: 7.376 });
+  let frame;
+  FRAMES.forEach((name, i) => after(TIMES[i], () => {
+    frame = name;
+    picture(name).then(() => { if (frame === name) stage.replaceChildren(put(name)); }, console.warn);
+  }));
+  after(CUTSCENE_LASTS, () => { frame = undefined; clear(); wander(); });
+});
+
+function wander() {
+  const visits = {};
+  let music;
+  escape = menu;
+  const enter = (name) => go(name === "point" ? [name, "treasure"] : [name], () => {
+    const { ways, things, music: next } = PLACES[name];
+    visits[name] = (visits[name] ?? 0) + 1;
+    if (music !== next) play(next, { on: "music", loop: true });
+    music = next;
+    // The treasure's hiding place isn't there the first time.
+    const here = things.filter(({ treasure }) => treasure !== true || visits[name] >= 2);
+    const socks = document.createElement("div");
+    stage.replaceChildren(
+      put(name),
+      ...here.map(({ label, box, looks, noise, decibels, treasure }) => button(label, box, looks, () => {
+        play(noise, { decibels });
+        if (treasure === true) socks.append(sock());
+      })),
+      socks,
+      arrow("Esc", ESC, menu),
+      ...Object.entries(ways).map(([way, there]) => arrow(way, ARROWS[way], () => enter(there))),
+    );
+  });
+  enter("bigrocks");
+}
+
+function sock() {
+  const made = at(document.createElement("div"), [930.352, 497.63, 800, 465]);
+  made.className = "sock";
+  play("sock", { on: made });
+  let opened = false;
+  const [x, y] = [400 + 157.072, 232.5 - 193.434];
+  const paper = button("The message", [x, y, x + 391 * .495, y + 438 * .486], { hover: "message_normal", pressed: "message_pressed" }, () => {
+    if (opened) return;
+    opened = true;
+    play("paper", { on: paper });
+    after(5, end);
+  });
+  for (const image of paper.children) at(image, [0, 0, image.naturalWidth * .495, image.naturalHeight * .486]);
+  made.append(put("sock", 400, 232.5), paper);
+  return made;
+}
+
+const LETTER = "To my friends, In July 2020, I moved to Wellington, knowing no-one and feeling a bit lost. To my surprise, the last 6 months have been some of my best ever. Thank you. I'm glad I found you all. - Max";
+const end = () => go(["end"], () => {
+  clear();
+  escape = undefined;
+  stage.replaceChildren(put("endscreen", 960, 540, LETTER), button("Replay", [125.625, 961.096, 340.625, 1021.1], { normal: "replay_unpressed" }, menu));
+});
+
+addEventListener("keydown", ({ key }) => { if (key === "Escape") escape?.(); });
+
+// A mouse finds things by passing over them, and so does a finger sliding over the picture. After a tap, what was touched stays lit until the next.
+let under;
+const feel = (now) => { if (now !== under) { under?.classList.remove("under"); now?.classList.add("under"); under = now; } };
+for (const touch of ["pointermove", "pointerdown"]) stage.addEventListener(touch, ({ clientX, clientY }) => feel(document.elementFromPoint(clientX, clientY)?.closest("button") ?? undefined));
+stage.addEventListener("touchstart", () => {}, { passive: true }); // without one, iPhones never press a button's picture
+stage.addEventListener("contextmenu", (event) => event.preventDefault());
+
+await menu();
+// The rest arrives in the order it's met, while the player watches the cutscene.
+for (const needs of [NEEDS.cutscene, { pictures: [], sounds: ["cicadas"] }, { pictures: FRAMES, sounds: [] }, ...["bigrocks", "boats", "point", "roots", "shoe", "fire", "treasure", "end"].map((name) => NEEDS[name])]) await fetchAll(needs).catch(console.warn);
+</script>
+</html>
