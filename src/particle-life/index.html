@@ -49,19 +49,23 @@ p { text-wrap: pretty }
 .strong { border-color: var(--ink) }
 .below, .reply, .who, .seat, .free { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; justify-items: start }
 .below > :not(button), .free > :not(button) { width: 100% }
+.beside { display: flex; align-items: center; gap: 12px } .beside > div { flex: 1 }
 h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-content: space-between; align-items: baseline }
 .how { font-size: 16px; font-weight: 400; color: var(--quiet); text-underline-offset: 4px; padding: 12px 0 }
 
 .tabs { display: flex; gap: 6px }
-.swatch { width: 44px; height: 44px; border-radius: 50%; padding: 0; position: relative }
-.swatch::before { content: ''; position: absolute; inset: 8px; border-radius: 50%; background: var(--tint) }
-.swatch[aria-pressed=true]::after { content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 2.5px solid var(--ink) }
-.more { font-size: 26px } .more::before { background: none; border: 1.5px solid var(--rule) }
+.swatch { width: 56px; height: 56px; border-radius: 14px; padding: 0; border: 2px solid transparent }
+.swatch svg { display: block; width: 100%; height: 100% }
+.swatch[aria-pressed=true] { border-color: var(--ink); background: var(--ground) }
+.more { font-size: 26px; border-color: var(--rule) }
 .pad { position: relative; width: 250px; max-width: 100%; aspect-ratio: 1; border-radius: 16px; background: var(--ground); overflow: hidden }
 .pad svg { display: block; width: 100%; height: 100% }
+.edge { fill: var(--ground); stroke: var(--ink); stroke-width: 4; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; paint-order: stroke }
+.ahead { stroke: #ffffff70; stroke-width: 1.5; vector-effect: non-scaling-stroke }
+.hold .edge { stroke-width: 2; stroke-dasharray: 3 2 } .hold .ahead { display: none }
 .knob { position: absolute; width: 44px; height: 44px; margin: -22px; border-radius: 50%; cursor: grab; touch-action: none; padding: 0 }
 .knob:active { cursor: grabbing }
-.turner::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; border: 3px solid var(--ink); background: var(--ground) }
+.knob::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; border: 3px solid var(--ink); background: #0712198c }
 .dials { display: grid; gap: 4px }
 .dial { width: 100%; display: grid; grid-template-columns: 1fr auto; font-size: 17px }
 .dial output { font-variant-numeric: tabular-nums; color: var(--quiet) }
@@ -83,9 +87,7 @@ h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-cont
 /* Pictures */
 .figure { overflow: hidden }
 .figure canvas { display: block; width: 100%; height: 100%; touch-action: none }
-.figure .knob::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; border: 3px solid var(--ink); background: #0712198c }
 .figure .on-line::after { border-color: var(--line); background: var(--ground) }
-.figure .turner::after { inset: 15px }
 .pause { position: absolute; z-index: 1; right: 14px; top: 10px; min-height: 44px; padding: 0 12px; color: var(--quiet); text-shadow: 0 0 4px var(--ground), 0 0 4px var(--ground) }
 .readout { position: absolute; inset: auto 0 0; padding: 40px 26px 22px; background: linear-gradient(transparent, #071219e0 55%); pointer-events: none; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 0 1.2em; align-items: baseline }
 .readout .f { font-size: 24px; pointer-events: auto }
@@ -113,8 +115,6 @@ h3 { font-size: 21px; margin-top: 22px; width: 100%; display: flex; justify-cont
 .steps { display: grid; gap: 4px; color: var(--quiet) }
 .steps small { margin-left: 14px; font-size: 16px }
 .board { display: flex; flex-wrap: wrap; align-items: center; font-size: clamp(38px, 5vw, 60px); font-weight: 600; min-height: 90px }
-.board .chip-letter { padding: 0 1px }
-.board .sign { margin: 0 6px 0 10px }
 .between { width: 44px; height: 60px; margin: 0 -6px; position: relative; z-index: 1 }
 .between::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px; border-radius: 50%; border: 2.5px solid var(--lit) }
 .board sub { font-size: 0.62em; vertical-align: -0.25em; line-height: 0 }
@@ -130,8 +130,11 @@ summary { cursor: pointer; font-weight: 500; min-height: 44px; padding-top: 8px 
 details pre { overflow: auto; margin-top: 12px; padding: 16px; background: var(--ground); border-radius: 14px }
 
 /* A phone on its side has no height to spare, and an upright one no width */
+@media (max-height: 500px), (max-width: 760px) and (orientation: portrait) {
+  .seat { grid-template-columns: auto minmax(0, 1fr); align-items: center } .pad { width: 200px }
+}
 @media (max-height: 500px) {
-  .caption { padding: 16px 20px } h1 { font-size: 27px } #says { font-size: 18px; margin-top: 6px } body { font-size: 18px }
+  .pad { width: 170px } .caption { padding: 16px 20px } h1 { font-size: 27px } #says { font-size: 18px; margin-top: 6px } body { font-size: 18px }
   nav { padding: 4px 20px max(8px, env(safe-area-inset-bottom)); grid-template-columns: auto 1fr auto auto; align-items: center }
   #where { grid-area: 1 / 2 } #back { grid-area: 1 / 1 }
 }
@@ -164,7 +167,7 @@ details pre { overflow: auto; margin-top: 12px; padding: 16px; background: var(-
         <button type="button" id="share" class="quiet">Copy a link</button>
       </div>
       <div id="panel" class="below"></div>
-      <h3>The code <a class="how" href="#mirror">How do I read it?</a></h3>
+      <h3>The code</h3>
       <p>This is the whole program that moves them. Change it, and the dish changes.</p>
       <div class="editor"><pre id="coloured" aria-hidden="true"></pre><textarea id="law" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The program that moves the dish"></textarea></div>
       <p id="law-says" class="note" aria-live="polite"></p>
@@ -211,6 +214,22 @@ export function clasp(me, you, [right, ahead, turn], k, r) {
 <div id="bubble" role="status" hidden></div>
 
 <script type="text/plain" id="life">
+# A motor is a motion: two mirrors multiplied.
+# A line is a mirror, or a push along it.
+# A point is a place, and half a turn about it.
+#
+#   ~A        its letters backwards
+#   P ∨ Q     the line through two points
+#   K ∧ L     the point where two lines cross
+#   ⋆A        lines for points, and points
+#             for lines
+#   |A|       how big it is
+#   e^(a P/2) turning by a about P
+#
+# e0 is the line infinitely far away. A push
+# along it only twists. e20 and e01 are points
+# on it, and a turn about one is a slide.
+
 # Where a body is: from the middle, turned
 # by θ and then slid to (x, y).
 put(x, y, θ) motor
@@ -1083,7 +1102,7 @@ function tag(w, [x, y], text, colour = INK) {
   const { ctx } = w, [, name, low] = text.match(/^(.*?)(\d*)$/)
   x = Math.min(w.wide - 14, Math.max(14, x)); y = Math.min(w.high - 14, Math.max(14, y))
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.strokeStyle = GROUND; ctx.fillStyle = colour
-  for (const [bit, size, dx, dy] of [[name, 19, low === '' ? 0 : -4, 0], [low, 13, 6, 5]]) { ctx.font = `600 ${size}px Jost, Symbols, sans-serif`; ctx.strokeText(bit, x + dx, y + dy); ctx.fillText(bit, x + dx, y + dy) }
+  for (const way of ['strokeText', 'fillText']) for (const [bit, size, dx, dy] of [[name, 19, low === '' ? 0 : -4, 0], [low, 13, 2.5 + 3.5 * low.length, 5]]) { ctx.font = `600 ${size}px Jost, Symbols, sans-serif`; ctx[way](bit, x + dx, y + dy) }
 }
 
 function arrow(ctx, from, to, { colour, width = 4 }) {
@@ -1363,32 +1382,41 @@ function likes(world, changed, { first = [0, world.species.length - 1], wanted =
 
 const NS = 'http://www.w3.org/2000/svg'
 const svg = (tag, attributes) => { const s = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attributes)) s.setAttribute(k, v); return s }
-const seatWords = ([right, ahead, turn]) => [ahead < 0 ? `${-ahead} behind` : ahead > 0 ? `${ahead} ahead` : '', right > 0 ? `${right} to the right` : right < 0 ? `${-right} to the left` : '', turn === 0 ? '' : `turned ${Math.abs(turn)}°${turn < 0 ? ' the other way' : ''}`].filter(t => t !== '').join(', ') || 'right on top'
+const seatWords = ([right, ahead, turn]) => [ahead < 0 ? `${-ahead} behind` : ahead > 0 ? `${ahead} ahead` : '', right > 0 ? `${right} to the right` : right < 0 ? `${-right} to the left` : '', turn === 0 ? '' : `turned ${Math.abs(turn)}° ${turn < 0 ? 'anticlockwise' : 'clockwise'}`].filter(t => t !== '').join(', ') || 'right on top'
 
-// Colour a, and the ghost of b where a wants it. After it come the ones that would follow.
+// What a body of colour k looks like. A ghost has a dashed edge, as in the figures.
+function bodyPicture(algebra, world, k, attributes = {}, ghost = false) {
+  const { outline, tint, nose } = lookOf(algebra, world, k), group = svg('g', attributes)
+  if (ghost) group.append(svg('path', { d: outline, class: 'edge' }))
+  group.append(svg('path', { d: outline, fill: tint, opacity: ghost ? 0.4 : 1 }))
+  if (nose !== 0) group.append(svg('circle', { r: 0.2, cy: -0.42 * nose, fill: '#fff', opacity: 0.75 }))
+  return group
+}
+
+// Colour a, and the ghost of b where a wants it. After it come the ones that would follow. A thin line runs out of the front of the two.
+const AHEAD = 1.9
 function seatPicture(algebra, world, a, b, reach) {
   const picture = svg('svg', { viewBox: `${-reach} ${-reach} ${2 * reach} ${2 * reach}`, 'aria-hidden': 'true' })
-  const drawn = (k, M, attributes) => {
-    const [x, y] = algebra.place(M, [0, 0, 1]), [u, v] = algebra.place(M, [0, 1, 1]), look = lookOf(algebra, world, k)
-    const group = svg('g', { transform: `translate(${x} ${-y}) rotate(${(Math.atan2(u - x, v - y) * 180) / Math.PI})`, ...attributes })
-    group.append(svg('path', { d: look.outline, fill: look.tint }))
-    if (look.nose !== 0) group.append(svg('circle', { r: 0.2, cy: -0.42 * look.nose, fill: '#fff', opacity: 0.75 }))
+  const drawn = (k, M, { ghost, follows = false } = {}) => {
+    const [x, y] = algebra.place(M, [0, 0, 1]), [u, v] = algebra.place(M, [0, 1, 1])
+    const group = bodyPicture(algebra, world, k, { transform: `translate(${x} ${-y}) rotate(${(Math.atan2(u - x, v - y) * 180) / Math.PI})`, opacity: follows ? 0.2 : 1 }, ghost)
+    if (!follows) group.append(svg('path', { d: `M0 0V${-AHEAD}`, class: 'ahead' }))
     return group
   }
   const T = (i, j) => { const [right, ahead, turn] = world.seat[i][j]; return algebra.put(right, ahead, (turn * Math.PI) / 180) }
   const chain = []
   for (let i = a, j = b, M = [1, 0, 0, 0]; j !== -1 && chain.length < 40; [i, j] = [j, world.seat[j].findIndex(s => s !== null)]) { M = algebra.then(M, T(i, j)); chain.push([j, M]) }
-  picture.append(...chain.slice(1).reverse().map(([k, M]) => drawn(k, M, { opacity: 0.2 })), drawn(a, [1, 0, 0, 0], {}), drawn(chain[0][0], chain[0][1], { opacity: 0.55 }))
+  picture.append(...chain.slice(1).reverse().map(([k, M]) => drawn(k, M, { follows: true })), drawn(a, [1, 0, 0, 0]), drawn(...chain[0], { ghost: true }))
   return picture
 }
 
-// Where a wants b. Move the ghost, and turn it by its nose.
+// Where a wants b. The ghost moves by its middle, and turns by the ring out in front.
 function seatPad(algebra, world, a, b, changed) {
   const pad = make('div', 'pad'), ghost = make('button', 'knob', { type: 'button' }), turner = make('button', 'knob turner', { type: 'button' }), says = make('p', 'says'), box = make('div', 'seat')
   box.append(pad, says)
   const seat = () => world.seat[a][b], who = capital(nameOf(world, a)), whom = a === b ? 'the next one' : nameOf(world, b)
   const at = ([x, y]) => [`${((x + 4.5) / 9) * 100}%`, `${((4.5 - y) / 9) * 100}%`]
-  const nose = ([x, y, turn], far = 1.9) => { const θ = (turn * Math.PI) / 180; return [x + far * Math.sin(θ), y + far * Math.cos(θ)] }
+  const nose = ([x, y, turn], far = AHEAD) => { const θ = (turn * Math.PI) / 180; return [x + far * Math.sin(θ), y + far * Math.cos(θ)] }
   let picture = make('i')
   pad.append(picture, ghost, turner)
   function settle() {
@@ -1448,20 +1476,24 @@ const EVERYWHERE = [
 
 // Every number there is. A heading leads back to the step that explains it.
 function panel(host, { algebra, dish, changed }) {
-  let world, chosen = 0
+  let world, chosen = 0, tabs
   const heading = (text, step) => { const h = make('h3', '', { textContent: text }); if (step !== undefined) h.append(make('a', 'how', { href: `#${step}`, textContent: 'What’s this?' })); return h }
 
+  // Each colour as it is now, so that the shape changes with the dials.
+  const shapes = () => world.species.forEach((_, k) => { const picture = svg('svg', { viewBox: '-1.9 -1.9 3.8 3.8', 'aria-hidden': 'true' }); picture.append(bodyPicture(algebra, world, k)); tabs.children[k].replaceChildren(picture) })
   function colours() {
-    const { species } = world, me = species[chosen], tabs = make('div', 'tabs')
+    const { species } = world, me = species[chosen]
+    tabs = make('div', 'tabs')
     species.forEach((s, i) => {
       const tab = button('', 'swatch', () => { chosen = i; draw() })
-      tab.style.setProperty('--tint', TINTS[s.colour]); tab.setAttribute('aria-label', SPOKEN[s.colour]); tab.setAttribute('aria-pressed', i === chosen)
+      tab.setAttribute('aria-label', SPOKEN[s.colour]); tab.setAttribute('aria-pressed', i === chosen)
       tabs.append(tab)
     })
+    shapes()
     if (species.length < COLOURS) { const more = button('+', 'swatch more', add); more.setAttribute('aria-label', 'Add a colour'); tabs.append(more) }
-    const own = make('div', 'dials'), slider = (name, key) => dial(name, { ...RANGE[key], by: 0.1, get: () => me[key], set: v => { me[key] = v; changed() } })
-    own.append(slider('Swims', 'swim'), slider('Pulled by its front', 'nose'), slider('How many', 'share'))
-    return [tabs, own, ...(species.length > 1 ? [button(`Remove ${nameOf(world, chosen)}`, 'quiet', remove)] : [])]
+    const own = make('div', 'dials'), slider = (name, key, show) => dial(name, { ...RANGE[key], by: 0.1, get: () => me[key], set: v => { me[key] = v; shapes(); changed() }, show })
+    own.append(slider('Swims', 'swim'), slider('Eye', 'nose', v => (v === 0 ? 'none' : `${Math.abs(v)} ${v > 0 ? 'ahead' : 'behind'}`)), slider('How many', 'share'))
+    return [make('p', 'note', { textContent: 'A shape is what a colour does: a tail to swim, an eye to steer by, and an arm for every hold. Without them, it’s a dot.' }), tabs, own, ...(species.length > 1 ? [button(`Remove ${nameOf(world, chosen)}`, 'quiet', remove)] : [])]
   }
   function add() {
     const { species } = world, colour = Object.keys(TINTS).find(c => species.every(s => s.colour !== c))
@@ -1481,7 +1513,7 @@ function panel(host, { algebra, dish, changed }) {
       ...EVERYWHERE.map(([name, key, by]) => dial(name, { ...RANGE[key], by, get: () => world[key], set: v => { world[key] = v; changed() } })),
       dial('Bodies', { least: RANGE.count.least, most: dish.most, by: 50, get: () => dish.count, set: v => { world.count = v; changed() }, show: v => v }),
     )
-    host.replaceChildren(heading('Who likes whom', 'table'), likes(world, changed), heading('Who holds whom', 'seat'), seats(algebra, world, changed), heading('Each colour', 'swim'), ...colours(), heading('Everywhere'), everywhere)
+    host.replaceChildren(heading('Who likes whom', 'table'), likes(world, changed), heading('Who holds whom', 'seat'), seats(algebra, world, () => { shapes(); changed() }), heading('Each colour', 'swim'), ...colours(), heading('Everywhere'), everywhere)
   }
 
   return { show(next) { if (next.species.length !== world?.species.length) chosen = 0; world = next; draw() } }
@@ -1622,8 +1654,8 @@ const apart = lean => Math.abs((((lean + 90) % 180) + 180) % 180 - 90)
 
 const FASTEST = 14
 // `start` says where they are, from the middle: { at, turn }. `holds` names the ones a hand can take, and `throws` lets it throw them.
-// `under` and `over` draw more, given the window and where the bodies are.
-function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = false, handles = [], under = () => {}, over = () => {}, label, still = false, done = () => {} }) {
+// `fixed` ones stay where they are. `under` and `over` draw more, given the window and where the bodies are.
+function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = false, fixed = [], handles = [], under = () => {}, over = () => {}, label, still = false }) {
   const { put, then, place, carry } = algebra, bodies = [], life = dishOnProcessor(algebra, bodies)
   let size, grip
   const at = i => place(bodies[i].M, [0, 0, 1]).slice(0, 2)
@@ -1634,7 +1666,6 @@ function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = 
     const by = put(...[0, 1].map(k => (next[k] - (size ?? next)[k]) / 2), 0)
     size = next
     bodies.forEach(({ M, J }, i) => { bodies[i] = { M: then(by, M), J: carry(by, J) } })
-    if (grip !== undefined) grip.M = bodies[grip.i].M
   }
   // The push that sets a body going this fast.
   function fling(i, [vx, vy]) {
@@ -1650,21 +1681,21 @@ function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = 
       move(to) {
         const by = to.map((v, k) => v - at(i)[k]), now = performance.now()
         bodies[i] = { M: then(put(...by, 0), bodies[i].M), J: [0, 0, 0] }
-        grip = { i, M: bodies[i].M, now, by, took: now - (grip?.now ?? now - 1000) }
+        grip = { i, now, by, took: now - (grip?.now ?? now - 1000) }
         f.run()
       },
       done() {
         const { by, now, took } = grip ?? {}
         grip = undefined
         if (throws && by !== undefined && performance.now() - now < 80) fling(i, by.map(v => (v / Math.max(8, took)) * 1000 / world.speed))
-        done()
       },
       ...(throws ? { nudge: (x, y) => fling(i, [8 * x, 8 * y]) } : {}),
     })), ...handles.map(make => make({ at, bodies }))],
     step() {
       for (let n = 0; n < world.speed; n++) {
+        const held = [...fixed, ...(grip === undefined ? [] : [grip.i])].map(i => [i, { M: bodies[i].M, J: [0, 0, 0] }])
         life.step(world, size)
-        if (grip !== undefined) bodies[grip.i] = { M: grip.M, J: [0, 0, 0] }
+        for (const [i, body] of held) bodies[i] = body
       }
     },
     draw(w) {
@@ -1679,7 +1710,7 @@ function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = 
     },
   })
   if (!calm && !still) f.run()
-  return { f, bodies, at, fling, add(pose) { add(pose); f.redraw() }, reset(from) { if (size === undefined) return; reset(from); f.redraw() } }
+  return { f, bodies, at, fling, reset(from) { if (size === undefined) return; reset(from); f.redraw() } }
 }
 
 // ==== formula.js ====
@@ -1688,20 +1719,9 @@ function tank(host, algebra, { world, start, reach = 10.5, holds = {}, throws = 
 const kindOfSlot = slot => ['plain', 'line', 'point', 'plain'][slot.length]
 const NAMES = {
   X: ['motion', 'The thing being moved. A thing is made of letters too, which is why a mirror goes on both sides: a point comes out a point.'],
-  m: ['line', 'A mirror, which is a line.'], n: ['line', 'Another mirror.'], F: ['line', 'A push, which is a line.'], L: ['line', 'The line through both hands.'],
-  G: ['point', 'Your left hand: a point.'], H: ['point', 'My right hand: a point.'], P: ['point', 'A point.'],
-  R: ['motion', 'A turn: two mirrors multiplied.'], T: ['motion', 'A motion: two mirrors multiplied. As a seat, it takes one body to the next.'],
+  m: ['line', 'A mirror, which is a line.'], T: ['motion', 'A motion: two mirrors multiplied. As a seat, it takes one body to the next.'],
 }
-const MARKS = {
-  '~': 'The same letters backwards: ~(e1 e2) = e2 e1. It makes the right half of a sandwich from the left.',
-  '∨': 'Join: the line through two points.', '∧': 'Meet: the point where two lines cross.',
-  '+': 'Add letter by letter.', '-': 'Take away letter by letter.',
-}
-const MEANS = {
-  1: 'An upright mirror through the middle. As a push it goes up.', 2: 'A level mirror through the middle. As a push it goes left.',
-  0: 'The horizon: a mirror infinitely far away. As a push it is all twist, clockwise.', 12: 'e1 e2: the point in the middle, and half a turn about it.',
-  20: 'e2 e0: the point infinitely far to the right. In a motion, it slides things up or down.', '01': 'e0 e1: the point infinitely far up. In a motion, it slides things sideways.', '012': 'All three letters.',
-}
+const MEANS = { 1: 'An upright mirror through the middle.', 2: 'A level mirror through the middle.', 12: 'e1 e2: the point in the middle, and half a turn about it.' }
 
 const span = (className, text, says) => { const s = document.createElement('span'); s.className = className; s.append(text); if (says !== undefined) s.dataset.says = says; return s }
 const aName = text => NAMES[text] ?? ['plain', undefined]
@@ -1711,7 +1731,7 @@ function pieces(text) {
     if (t.type === 'slot') { const s = span(kindOfSlot(t.slot), 'e', MEANS[t.slot]); s.append(Object.assign(document.createElement('sub'), { textContent: t.slot })); return s }
     if (t.type === 'name') { const [kind, says] = aName(t.text); return span(`${kind} name`, t.text, says) }
     if (t.type === 'number') return span('plain', t.text)
-    return span(t.type === 'e^' ? 'plain' : 'mark', { '-': '−', 'e^': 'e' }[t.type] ?? t.text, MARKS[t.type])
+    return span(t.type === 'e^' ? 'plain' : 'mark', { '-': '−', 'e^': 'e' }[t.type] ?? t.text)
   })
 }
 // The same colours, letter for letter as typed.
@@ -1775,60 +1795,38 @@ function explainSymbols(bubble) {
 
 const E = letter => { const s = document.createElement('span'); s.className = 'line'; s.append('e', Object.assign(document.createElement('sub'), { textContent: letter })); return s }
 
-// terms are [number, letters], such as [-3, '01'] for −3 e0 e1.
-function byHand(host, terms, finished) {
-  let now
+// `word` is letters multiplied, such as '12' for e1 e2.
+function byHand(host, word, finished) {
+  let sign, left
   const steps = host.appendChild(Object.assign(document.createElement('div'), { className: 'steps' })), board = host.appendChild(Object.assign(document.createElement('div'), { className: 'board' }))
-  const again = host.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Start again', hidden: true }))
-  const done = () => now.every(([n, word]) => n === 0 || tidy(word)[1] === word && SLOTS.some(s => [...s].sort().join('') === word))
+  const again = host.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'quiet', textContent: 'Start again' }))
+  const minus = () => (sign < 0 ? '−' : '')
 
-  function tap(term, i) {
-    const [n, word] = now[term], [a, b] = [word[i - 1], word[i]], before = write(now)
-    const rest = by => word.slice(0, i - 1) + by + word.slice(i + 1)
-    now = now.with(term, a === b ? [n * SQUARE[a], rest('')] : [-n, rest(b + a)])
-    const line = document.createElement('div')
-    const rule = document.createElement('small')
-    rule.append(formula(a === b ? `e${a} e${a} = ${SQUARE[a]}` : `e${a} e${b} = -e${b} e${a}`))
-    line.append(before, rule)
-    steps.append(line)
+  function tap(i) {
+    const [a, b] = [left[i - 1], left[i]], rest = by => left.slice(0, i - 1) + by + left.slice(i + 1), same = a === b
+    const line = steps.appendChild(document.createElement('div')), before = line.appendChild(document.createElement('span')), rule = line.appendChild(document.createElement('small'))
+    before.className = 'f'
+    before.append(minus()); for (const l of left) before.append(E(l), '\u2009')
+    rule.append(formula(same ? `e${a} e${a} = ${SQUARE[a]}` : `e${a} e${b} = -e${b} e${a}`))
+    sign *= same ? SQUARE[a] : -1; left = rest(same ? '' : b + a)
     show()
-    if (done()) finished()
-  }
-  function write(terms) {
-    const s = document.createElement('span')
-    s.className = 'f'
-    terms.filter(([n], _, all) => n !== 0 || all.every(([m]) => m === 0)).forEach(([n, word], k) => {
-      if (k > 0) s.append(n < 0 ? ' − ' : ' + '); else if (n < 0) s.append('−')
-      if (Math.abs(n) !== 1 || word === '') s.append(String(Math.abs(n)))
-      if (n !== 0) for (const l of word) s.append(E(l), '\u2009')
-    })
-    return s
+    if (tidy(left)[1] === left) finished()
   }
   function show() {
     again.hidden = steps.childElementCount === 0
-    board.replaceChildren()
-    if (done()) {
-      const all = SLOTS.map(slot => now.reduce((sum, [n, word]) => { const [sign, w] = tidy(slot); return w === word ? sum + sign * n : sum }, 0))
-      const line = Object.assign(document.createElement('div'), { className: 'result' })
-      line.append('= ', formula(written(all)))
-      return board.append(line)
-    }
-    now.forEach(([n, word], term) => {
-      if (n === 0) return
-      const first = now.slice(0, term).every(([m]) => m === 0)
-      board.append(Object.assign(document.createElement('span'), { className: 'sign', textContent: `${n < 0 ? '−' : first ? '' : '+'}${Math.abs(n) !== 1 || word === '' ? Math.abs(n) : ''}` }))
-      ;[...word].forEach((l, i) => {
-        if (i > 0) {
-          const between = Object.assign(document.createElement('button'), { type: 'button', className: 'between' })
-          between.setAttribute('aria-label', word[i - 1] === l ? `e${l} beside e${l}: use the square` : `Swap e${word[i - 1]} and e${l}`)
-          between.addEventListener('click', () => tap(term, i))
-          board.append(between)
-        }
-        const chip = E(l); chip.classList.add('chip-letter'); board.append(chip)
-      })
+    if (tidy(left)[1] === left) return board.replaceChildren(Object.assign(document.createElement('div'), { className: 'result', textContent: `= ${minus()}${left === '' ? 1 : ''}` }), ...[...left].map(E))
+    board.replaceChildren(minus())
+    ;[...left].forEach((l, i) => {
+      if (i > 0) {
+        const between = Object.assign(document.createElement('button'), { type: 'button', className: 'between' })
+        between.setAttribute('aria-label', left[i - 1] === l ? `e${l} beside e${l}: use the square` : `Swap e${left[i - 1]} and e${l}`)
+        between.addEventListener('click', () => tap(i))
+        board.append(between)
+      }
+      board.append(E(l))
     })
   }
-  const begin = () => { now = terms; steps.replaceChildren(); show() }
+  const begin = () => { sign = 1; left = word; steps.replaceChildren(); show() }
   again.addEventListener('click', begin)
   begin()
 }
@@ -1852,8 +1850,8 @@ const answers = {
 
 // `picks` are answers to choose from. Without them the reader places a ghost in the picture, and `judge` says which answer that was:
 // `right`, or the number of a reply, or undefined. `begin` sets the picture to the question, and `run` plays what happens. `free` is what
-// there is to play with once it is answered, and `after` is buttons to end on.
-function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begin, run, guess, free, after = [] }) {
+// there is to play with once it is answered.
+function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begin, run, guess, free }) {
   const question = host.appendChild(prose(say)), buttons = host.appendChild(document.createElement('div')), reply = host.appendChild(document.createElement('div'))
   question.className = 'question'; buttons.className = 'buttons'; reply.className = 'reply'
   reply.setAttribute('aria-live', 'polite')
@@ -1866,10 +1864,7 @@ function ask(host, { id, say, picks, right, judge, replies = [], hint, why, begi
     await run({ guessed: mine !== undefined, quick })
     if (mine !== undefined) reply.append(verdict === right ? prose('Yes.', 'b') : prose(replies[verdict] ?? 'Not there. Yours is the dashed one.'))
     reply.append(prose(why))
-    const row = document.createElement('div')
-    row.className = 'buttons'
-    row.append(button('Ask me again', 'quiet', start), ...after)
-    reply.append(row)
+    reply.append(button('Ask me again', 'quiet', start))
     if (free !== undefined) free.hidden = false
     if (!quick && reply.getBoundingClientRect().bottom > host.parentElement.getBoundingClientRect().bottom) reply.scrollIntoView({ block: 'start' })
   }
@@ -1900,35 +1895,13 @@ const among = (kinds, change = {}) => whole(structuredClone({ ...OPENING, specie
 // The same colours before they have a front, a tail or a hand.
 const dots = (kinds, change = {}) => { const { species, ...rest } = among(kinds, change); return whole({ ...rest, species: species.map(({ colour }) => ({ colour })), seat: [] }) }
 
-// Formulas nobody has explained yet. `motion` is what the formula does to X, for the algebra to work out.
-const UNSEEN = [
-  {
-    say: '`m = e1 + e0` and `n = e1 − e0`.', shows: 'n m X m n', motion: 'n m', things: { m: as('line', [1, 0, 1]), n: as('line', [1, 0, -1]) }, lines: { m: as('line', [1, 0, 1]), n: as('line', [1, 0, -1]) },
-    start: [-2.5, -1], from: { at: [0, 2.5], turn: 30 }, hint: 'Which letter touches `X` first? How far apart are the two mirrors?',
-    wrong: { half: ['1 - e01', 'That is the gap. It goes twice as far.'], order: ['m n', 'That is `n` first. The letter beside `X` goes first.'] },
-    why: 'They stand 2 apart, side by side, so it slides by 4, from `m` towards `n`.',
-  },
-  {
-    say: '`T` turns things by 45° about `P`.', shows: 'T T X ~T ~T', motion: 'T T', things: { T: work('N e^(45° e12/2) ~N', { N: work('1 + e01/2') }) }, about: as('point', [-1, 0, 1]),
-    start: [-1, 3], from: { at: [2, -2.5], turn: 0 }, hint: '`T T` is `T`, twice.',
-    wrong: { once: ['T', 'That is `T` once.'], back: ['~T ~T', 'The right amount, the wrong way. Our turns go clockwise.'] },
-    why: 'Twice 45° is a quarter turn, clockwise about `P`.',
-  },
-  {
-    say: '`R` is as much of 1 as of `e12`: as much leaving alone as half turning.', shows: 'R X ~R', motion: 'R', things: { R: work('e^(90° e12/2)') },
-    start: [0, 3], from: { at: [-2.5, -2], turn: 0 }, hint: '1 leaves it alone, and `e12` turns it by 180°.',
-    wrong: { half: ['e^(45° e12/2)', 'Look at the two ends: 1 turns it by 0°, and `e12` by 180°.'], whole: ['e12', 'That is all `e12` and none of 1.'], back: ['~R', 'The right amount, the wrong way. Some 1 and some `e12` is a clockwise turn.'] },
-    why: 'Half way between 0° and 180°: a quarter turn. `R = 0.71 + 0.71e12`.',
-  },
-]
-
 // Every step has an id, a title, a line of words, and something to build: `stage` is for the picture and `below` for what there is to do.
 // `fill` puts a world in the big dish, and `question` asks one.
 function journey({ algebra, dish, everything }) {
-  const { put, then, place, half } = algebra
+  const { put, then, place } = algebra
   const pose = ({ at: [x, y], turn }) => put(x, y, turn * DEGREE)
   const through = M => ([x, y]) => place(M, [x, y, 1])
-  const looks = OPENING.species.map((_, k) => lookOf(algebra, OPENING, k)), RED_ALONE = lookOf(algebra, among([RED], { seat: [] }), 0)
+  const looks = OPENING.species.map((_, k) => lookOf(algebra, OPENING, k))
 
   const redWanting = ({ at, turn }) => lookOf(algebra, among([RED], { seat: [[[...at, turn]]] }), 0)
 
@@ -1936,13 +1909,15 @@ function journey({ algebra, dish, everything }) {
   const SNAKE = [{ M: put(0, 0.7, 0), look: looks[RED], size: 0.62 }]
   for (const [i, size] of [0.56, 0.5, 0.44, 0.38].entries()) SNAKE.push({ M: then(SNAKE.at(-1).M, put(0, -2 * size - 0.1, 27 * DEGREE)), look: looks[[GOLD, BLUE, RED, GOLD][i]], size })
   const snake = (w, M, f = stay, how = {}) => { for (const part of [...SNAKE].reverse()) { const own = through(then(M, part.M)); body(w, p => f(own(p)), part.look, { ...how, size: part.size }) } }
+  // The snake a formula is about to move.
+  const original = (w, M, how) => { snake(w, M, stay, how); tag(w, w.at(through(M)([0, 2])), 'X') }
   const alike = (M, N) => Math.max(...[[0, 0], [0, 2]].map(p => Math.hypot(...[0, 1].map(k => through(M)(p)[k] - through(N)(p)[k])))) < 0.9
 
   // A formula and a few words on a picture. Figures say it at every frame, so it only writes when it changes.
   function readout(stage) {
     const line = stage.appendChild(make('p', 'readout'))
     let now
-    return (text, words = '') => { if (now === text + words) return; now = text + words; line.replaceChildren(...(text === '' ? [] : [formula(text)]), make('span', '', { textContent: words })) }
+    return (text, ...words) => { if (now === text + words) return; now = text + words; line.replaceChildren(...(text === '' ? [] : [formula(text)]), ...words.map(textContent => make('span', '', { textContent }))) }
   }
   const note = (host, text = '') => { const p = host.appendChild(make('p', 'note')), say = text => p.replaceChildren(prose(text, 'span')); say(text); return say }
 
@@ -1955,7 +1930,7 @@ function journey({ algebra, dish, everything }) {
   const noseLine = (w, M) => { w.ctx.strokeStyle = '#ffffff70'; w.ctx.lineWidth = 1.5; w.ctx.beginPath(); w.ctx.moveTo(...w.at(through(M)([0, 0]))); w.ctx.lineTo(...w.at(through(M)([0, NOSE]))); w.ctx.stroke() }
 
   // How far a body feels, and which way it is being pushed.
-  const rings = which => (w, places) => { const { ctx } = w; ctx.save(); ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); for (const i of which()) { if (places[i] === undefined) continue; ctx.beginPath(); ctx.arc(...w.at(places[i]), 6 * w.scale, 0, 7); ctx.stroke() } ctx.restore() }
+  const rings = (w, places) => { if (places.length < 2) return; const { ctx } = w; ctx.save(); ctx.strokeStyle = '#ffffff30'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]); for (const at of places) { ctx.beginPath(); ctx.arc(...w.at(at), 6 * w.scale, 0, 7); ctx.stroke() } ctx.restore() }
   const pushes = (w, places, life) => places.forEach((c, i) => {
     const F = life.pushOn(i), strong = F === undefined ? 0 : Math.hypot(F[0], F[1])
     if (strong > 0.3) { const long = Math.min(3, 0.45 * strong) / strong; arrow(w.ctx, w.at(c), w.at([c[0] - F[1] * long, c[1] + F[0] * long]), { colour: INK, width: 3.5 }) }
@@ -1964,25 +1939,28 @@ function journey({ algebra, dish, everything }) {
 
   // ---- Dots ----
 
+  // The same number goes from two dots to 300.
+  let company = OPENING.pull[GREEN][GREEN]
+  const greens = (words, change, changed) => { const world = dots([GREEN], { ...change, pull: [[company]] }); return { world, dial: liking(words, world, 0, 0, () => { company = world.pull[0][0]; changed() }) } }
   function twoDots({ stage, below, retitle }) {
-    const world = dots([GREEN], { jitter: 0 }), t = tank(stage, algebra, { world, start: [{ at: [0, 0] }], holds: { 0: 'A dot', 1: 'The other dot' }, under: rings(() => [0, 1]), over: pushes, label: () => 'One or two green dots in an empty dish.' })
+    const { world, dial } = greens('Green likes green', { jitter: 0 }, () => t.f.run()), t = tank(stage, algebra, { world, start: [{ at: [0, 0] }], holds: { 0: 'A dot', 1: 'The other dot' }, under: rings, over: pushes, label: () => 'One or two green dots in an empty dish.' })
     below.append(button('Give it company', 'quiet strong', b => {
       t.reset([{ at: [-2.4, -1] }, { at: [2.2, 1.4] }]); t.f.run()
       retitle('Two dots, one number', 'The number says how hard green pulls itself towards green. Below zero, it backs away. Drag a dot.')
-      b.replaceWith(liking('Green likes green', world, 0, 0, t.f.run))
+      b.replaceWith(dial)
       note(below, 'They feel each other only inside the rings, and never overlap.')
     }))
   }
 
   function shoals({ below, fill }) {
-    const world = dots([GREEN], { count: 300 })
+    const { world, dial } = greens('Green likes green', { count: 300 }, () => dish.set(world))
     fill(world)
-    below.append(liking('Green likes green', world, 0, 0, () => dish.set(world)))
+    below.append(dial)
   }
 
   function chase({ stage, below, question }) {
     const world = dots([RED, GREEN], { jitter: 0, pull: [[0, 6], [-6, 0]] }), start = [{ at: [-2, -1] }, { at: [1.5, 0.8] }], free = make('div', 'dials')
-    const t = tank(stage, algebra, { world, start, under: rings(() => [0, 1]), over: pushes, still: true, holds: { 0: 'Red', 1: 'Green' }, label: () => 'A red dot and a green dot.' })
+    const t = tank(stage, algebra, { world, start, under: rings, over: pushes, still: true, holds: { 0: 'Red', 1: 'Green' }, label: () => 'A red dot and a green dot.' })
     question(below, {
       free, id: 'chase', say: 'Let them go. What happens?', picks: ['They settle, a little apart', 'Red chases green for ever', 'They part for good'], right: 1,
       replies: { 0: 'Settling would take a push back from red. Green only runs.', 2: 'Red goes after green exactly as hard as green runs.' },
@@ -1993,9 +1971,9 @@ function journey({ algebra, dish, everything }) {
   }
 
   function dotTable({ below, fill, retitle }) {
-    const show = world => { fill(world); table.replaceChildren(likes(world, () => dish.set(world))) }, table = below.appendChild(make('div'))
-    show(dots([RED, GREEN], { count: 320 }))
-    below.append(button('Two more colours', 'quiet strong', b => {
+    const show = (world, hint) => { fill(world); table.replaceChildren(likes(world, () => dish.set(world), hint)) }, row = below.appendChild(make('div', 'beside')), table = row.appendChild(make('div'))
+    show(dots([RED, GREEN], { count: 320 }), { first: [RED, RED] })
+    row.append(button('Make it four', 'quiet strong', b => {
       retitle('Sixteen numbers', 'Four colours, so four rows of four. That is all of particle life, and every world of dots is a table like this one.')
       show(whole(structuredClone({ ...COMMON, ...PRESETS.find(p => p.name === 'Planets') }))); b.remove()
     }))
@@ -2025,37 +2003,41 @@ function journey({ algebra, dish, everything }) {
 
   // ---- A place and a turn ----
 
-  function sitHere({ stage, below }) {
-    const g = { at: [2.5, 0.5], turn: -30 }, show = readout(stage)
-    figure(stage, {
-      handles: holding(g, () => true, 'The next one'),
-      label: () => `A red body, and the next one: ${seatWords([...g.at, g.turn])}.`,
-      draw(w) {
-        const look = redWanting(g), T = pose(g)
-        body(w, through(T), look, { ghost: true }); noseLine(w, T)
-        body(w, stay, look)
-        point(w, place(half(T), [0, 0, 1]))
-        show('', `${seatWords([...g.at.map(v => +v.toFixed(1)), Math.round(g.turn)])}`)
-      },
+  // Red stays where it is, and gold is alive: wherever its ghost is put, it comes and sits there.
+  function sitHere({ stage }) {
+    const world = among([RED, GOLD], { hard: 0, clasp: 60, drag: 8, reach: 14, jitter: 0, speed: 1, pull: [], species: ['tomato', 'gold'].map(colour => ({ colour, nose: 1 })), seat: [[null, [2.5, 0.5, -30]], [null, null]] })
+    const seat = () => world.seat[0][1], show = readout(stage), sits = M => then(M, pose({ at: seat(), turn: seat()[2] }))
+    // Bodies never overlap, so neither do their ghosts.
+    const move = ([x, y]) => { const far = Math.max(0.01, Math.hypot(x, y)), out = Math.max(1, 1.9 / far); seat().splice(0, 2, ...[x, y].map(v => +settle(v * out).toFixed(1))); t.f.run() }
+    const turn = degrees => { seat()[2] = Math.round(degrees); t.f.run() }
+    const t = tank(stage, algebra, {
+      world, start: [{ at: [0, 0] }, { at: [-3, -3], turn: 60 }], reach: 5, fixed: [0],
+      label: () => `A red body, and a gold one coming to where red wants it: ${seatWords(seat())}.`,
+      handles: [
+        ({ at }) => ({ name: 'Gold’s ghost', where: () => at(0).map((v, k) => v + seat()[k]), move: to => move(to.map((v, k) => v - at(0)[k])) }),
+        ({ at, bodies }) => ({ name: 'The ghost’s front', look: 'turner', angle: () => seat()[2], turn, where: () => through(sits(bodies[0].M))([0, NOSE]), move: ([x, y]) => turn(settleTurn(Math.atan2(x - at(0)[0] - seat()[0], y - at(0)[1] - seat()[1]) / DEGREE)) }),
+      ],
+      under(w, places, life, bodies) { body(w, through(sits(bodies[0].M)), lookOf(algebra, world, 1), { ghost: true }) },
+      over(w, places, life, bodies) { for (const M of [bodies[0].M, sits(bodies[0].M)]) noseLine(w, M); show('', `Red wants gold ${seatWords(seat())}.`) },
     })
-    note(below, 'Both reach half of the way, so their hands meet in the middle.')
   }
 
   function oneMirror({ stage, below }) {
     const X = { at: [2.5, -1.5], turn: 0 }, sandwich = word => [...word].map(l => `e${l} `).join('') + 'X' + [...word].reverse().map(l => ` e${l}`).join('')
-    let word = '1', t = 1
+    let word = '', t = 1
     const f = figure(stage, {
       handles: [{ name: 'The snake', where: () => X.at, move: at => { X.at = at } }],
       label: () => `A snake and its image under ${sandwich(word)}.`,
       draw(w) {
         for (const l of '12') line(w, l === '1' ? [1, 0, 0] : [0, 1, 0], { name: `e${l}`, alpha: word.includes(l) ? 1 : 0.3 })
         const M = pose(X)
-        snake(w, M, stay, { alpha: word === '' ? 1 : 0.35 })
+        original(w, M, { alpha: word === '' ? 1 : 0.35 })
+        if (word.length === 2 && word[0] !== word[1]) point(w, [0, 0, 1], { name: 'e12' })
         if (word !== '') snake(w, M, between(carrying(sandwich(word.slice(1))), carrying(sandwich(word)), ease(t)))
       },
     })
     const show = readout(stage), says = below.appendChild(make('p', 'note'))
-    const NOTES = [[/^(.)\1$/, 'Flip twice and nothing has changed. So `e1 e1 = 1`, and `e2 e2 = 1`.'], [/^(.)\1./, 'The doubles cancel, because `e1 e1 = 1`.'], [/^(12|21)$/, 'Flipped twice, so it isn’t flipped. It has turned half way round.']]
+    const NOTES = [[/^(.)\1$/, 'Flip twice and nothing has changed. So `e1 e1 = 1`, and `e2 e2 = 1`.'], [/^(.)\1./, 'The doubles cancel, because `e1 e1 = 1`.'], [/^(12|21)$/, 'Flipped in both, it isn’t flipped any more. It has turned half way round: `e1 e2`, or `e12` for short.']]
     function flip(l) {
       word = l + tidy(word)[1]
       show(sandwich(word))
@@ -2067,7 +2049,7 @@ function journey({ algebra, dish, everything }) {
     show(sandwich(word))
   }
 
-  function twoMirrors({ stage, below, question }, { id, say, lean, over, start, from, wrong, replies, why, hint, free, says, shows, reach }) {
+  function twoMirrors({ stage, below, question }, { id, say, lean, over, start, from, wrong, replies, why, hint, free, says, shows, reach, cross }) {
     const X = { at: start, turn: 0 }, g = { ...from }, set = { lean, over }
     let t = 0, phase = 'asking', guessed = false
     const m = () => mirrorAt(set.lean, set.over), open = () => phase === 'free'
@@ -2083,14 +2065,14 @@ function journey({ algebra, dish, everything }) {
       draw(w) {
         const M = pose(X), things = { m: m() }, flipped = carrying('e1 X e1'), both = carrying('m e1 X e1 m', things)
         line(w, [1, 0, 0], { name: 'e1' }); line(w, only('line', things.m), { name: 'm' })
-        snake(w, M, stay, { alpha: t > 0 ? 0.35 : 1 })
+        original(w, M, { alpha: t > 0 ? 0.35 : 1 })
         if (t > 0) {
           snake(w, M, between(stay, flipped, ease(Math.min(1, 2 * t))), { alpha: t > 0.5 ? 0.35 : 1 })
           if (t > 0.5) snake(w, M, between(flipped, both, ease(2 * t - 1)))
         }
         if (phase === 'asking') { snake(w, pose(g), stay, { ghost: true }); noseLine(w, pose(g)) }
         else if (guessed) { snake(w, pose(g), stay, { ghost: true, alpha: 0.6 }); tag(w, w.at(g.at), 'you') }
-        if (open()) { point(w, only('point', work('m ∧ e1', things))); show(shows(things), says(set, work('m e1', things))) }
+        if (open()) { point(w, only('point', work('m ∧ e1', things)), { name: cross }); show(shows(things), says(set, work('m e1', things))) }
       },
     })
     const show = readout(stage)
@@ -2109,14 +2091,14 @@ function journey({ algebra, dish, everything }) {
 
   function leaning(screen) {
     twoMirrors(screen, {
-      id: 'lean', say: 'Flip in `e1`, then in `m`. Where does it end up? Drag the ghost there, and turn it by its nose.',
+      id: 'lean', say: 'Flip in `e1`, then in `m`. Where does it end up? Drag the ghost there, and turn it by its ring.',
       lean: 30, over: 0, start: [2.4, -1.5], from: { at: [-2, 2.5], turn: 0 },
       wrong: { half: 'e^(30° e12/2)', order: 'e1 m', stays: '1' },
       replies: { half: 'You turned it by 30°, the lean. It turns by twice that.', order: 'The right amount, but the wrong way. That is what flipping in `m` first would give: `e1 m X m e1`.', stays: 'Two flips undo each other only if the mirrors are the same one.' },
       hint: 'The first flip puts it on the left, tail curling the other way. How far is it from there to the mirror `m`? It ends up as far again on the other side.',
-      why: 'The mirrors are 30° apart, and it turns by 60°, always twice. Multiply the two mirrors and you hold the whole turn: `R = m e1`. On the other side go the same letters backwards, `~R`. Now lean the mirror.',
+      why: 'The mirrors are 30° apart, and each side turns it by that much: 60°, always twice. So `m e1` is a turn: some 1, which leaves a thing alone, and some `e12`, half a turn. Lean the mirror until there is as much of each.', cross: 'e12',
       free: set => [{ name: 'The mirror m', angle: () => set.lean, turn: lean => { set.lean = lean }, where: () => [3.6 * Math.sin(set.lean * DEGREE), 3.6 * Math.cos(set.lean * DEGREE)], move: ([x, y]) => { set.lean = settleTurn(Math.atan2(x, y) / DEGREE) } }],
-      shows: () => 'R X ~R',
+      shows: things => `m e1 = ${written(work('m e1', things))}`,
       says: ({ lean }, R) => `${degrees(apart(lean))} apart, turned ${degrees(turnOf(R))}`,
     })
   }
@@ -2128,24 +2110,20 @@ function journey({ algebra, dish, everything }) {
       wrong: { half: '1 - e01', order: 'e1 m', stays: '1' },
       replies: { half: 'That is as far as the gap. It goes twice as far, just as it turned by twice the lean.', order: 'That is `m` first, then `e1`.', stays: 'It would come back to where it was if the two mirrors were one.' },
       hint: 'The turn was twice the lean.',
-      why: 'Twice the gap: 4. A slide is a turn too, about a point infinitely far away. Lean the mirror, and watch the point come back.',
+      why: 'Twice the gap: 4. A slide is a turn too, about a point infinitely far away. Lean the top of `m` to the left, and watch the point come in.',
       free: set => [
         { name: 'The mirror m', where: () => [set.over, 0], move: ([x]) => { set.over = settle(Math.max(-4.5, Math.min(4.5, x))) } },
         { name: 'The top of the mirror m', angle: () => set.lean, turn: lean => { set.lean = Math.max(-80, Math.min(80, lean)) }, where: () => [set.over + along * Math.sin(set.lean * DEGREE), along * Math.cos(set.lean * DEGREE)], move: ([x, y]) => { set.lean = Math.max(-80, Math.min(80, settleTurn(Math.atan2(x - set.over, y) / DEGREE))) } },
       ],
-      shows: things => `m e1 = ${written(work('m e1', things))}`,
+      shows: () => 'm e1',
       says: ({ lean, over }, R) => (lean === 0 ? `${Math.abs(+over.toFixed(1))} apart, moved ${Math.abs(+(2 * over).toFixed(1))}` : `${degrees(lean)} apart, turned ${degrees(turnOf(R))} about the green point`),
     })
   }
 
   function letters({ stage, below }) {
     const host = stage.appendChild(make('div', 'by-hand')), words = below.appendChild(make('div', 'reply'))
-    const tidyUp = (terms, done) => { let told = false; host.replaceChildren(); byHand(host, terms, () => { if (!told) { told = true; done() } }) }
-    words.append(prose('`e1 e2` is half a turn. Do it twice, and tidy it up by hand. Tap a gap: letters that match vanish, and letters that differ swap.'))
-    tidyUp([[1, '1212']], () => words.append(prose('Half a turn twice is a whole turn, and it comes to −1. On both sides, that changes nothing: `(−1) X (−1) = X`.'), button('Now the turn you made', 'quiet strong', () => {
-      words.replaceChildren(prose('The two mirrors cross at a point, and `e1 e2`, or `e12` for short, is that point: half a turn about it.'), prose('Yours was `m e1`. A mirror leaning 30° is some of each letter, `m = 0.87e1 − 0.5e2`. Multiply it out.'))
-      tidyUp([[0.87, '11'], [-0.5, '21']], () => words.append(prose('Some 1, which leaves a thing alone, and some `e12`, which turns it half way round. Together, a turn in between. Swap the two mirrors and the `e12` changes sign: the same turn, backwards.')))
-    })))
+    words.append(prose('Do half a turn twice, `e1 e2 e1 e2`, and tidy it up by hand. Tap a gap: letters that match vanish, and letters that differ swap.'))
+    byHand(host, '1212', () => { if (words.childElementCount === 1) words.append(prose('A whole turn comes to −1. On both sides that changes nothing: `(−1) X (−1) = X`.')) })
   }
 
   function again({ stage, below, question }) {
@@ -2160,129 +2138,39 @@ function journey({ algebra, dish, everything }) {
       ],
       label: () => `A chain of bodies, each ${g.at.map(v => v.toFixed(1)).join(' across and ')} up from the last and turned ${g.turn} degrees.`,
       draw(w) {
-        const look = redWanting(g), next = as('motor', T()), ring = ringOf(g), home = put(...top, 0), shown = phase === 'free' ? Math.min(ring ?? 120, 120) : many
+        const look = redWanting(g), ring = ringOf(g), home = put(...top, 0), shown = phase === 'free' ? Math.min(ring ?? 120, 120) : many
         const poses = [home]
         while (poses.length < shown) poses.push(then(poses.at(-1), T()))
         poses.slice(2).reverse().forEach(M => body(w, through(M), look, { alpha: 0.6 }))
         body(w, through(poses[1] ?? home), look, { ghost: true })
         body(w, through(home), look)
         if (phase !== 'free') return
-        point(w, only('point', work('H T ~H', { H: as('motor', home), T: next })))
-        show(`T = ${written(next)}`, ring === undefined ? 'It never meets itself.' : `${ring} make a ring.`)
+        point(w, only('point', work('H T ~H', { H: as('motor', home), T: as('motor', T()) })))
+        show('T', seatWords([...g.at.map(v => +v.toFixed(1)), Math.round(g.turn)]), ring === undefined ? 'It never meets itself.' : `${ring} make a ring.`)
       },
     })
     const show = readout(stage)
     question(below, {
-      id: 'ring', say: 'Then the next one’s next, and so on. How many before it meets itself?',
+      id: 'ring', say: '`T T` is the next one’s next, and so on. How many before it meets itself?',
       picks: ['6', '12', '30', 'It never does'], right: 1,
       replies: { 0: 'Six would need 60° each time.', 2: '30 is the degrees. How many 30s go all the way round?', 3: 'It keeps curling the same way, so it has to come round.' },
       why: 'Twelve 30s are 360. Every motion turns about one point, so doing it again and again goes round that point. Turn the next one less, and you have a snake.',
-      begin() { phase = 'asking'; many = 2; Object.assign(g, { at: [0, -2], turn: 30 }); f.stop(); f.redraw(); f.say(); show('T', '2 behind, turned 30°') },
+      begin() { phase = 'asking'; many = 2; Object.assign(g, { at: [0, -2], turn: 30 }); f.stop(); f.redraw(); f.say(); show('T', seatWords([...g.at, g.turn])) },
       async run({ quick }) { phase = 'running'; if (!quick) await f.play(2.4, t => { many = 2 + Math.round(10 * t) }); phase = 'free'; f.redraw(); f.say() },
     })
   }
 
-  function unseen({ stage, below, question }) {
-    const g = { at: [0, 0], turn: 0 }
-    let t = 0, phase, guessed, q = UNSEEN[0]
-    const f = figure(stage, {
-      handles: holding(g, () => phase === 'asking'),
-      label: () => `The snake is at ${q.start.join(', ')}. Your ghost is at ${g.at.map(v => v.toFixed(1)).join(', ')}, turned ${Math.round(g.turn)} degrees.`,
-      draw(w) {
-        const S = pose({ at: q.start, turn: q.turn ?? 0 })
-        for (const [name, L] of Object.entries(q.lines ?? {})) line(w, only('line', L), { name })
-        if (q.about !== undefined) point(w, only('point', q.about), { name: 'P' })
-        snake(w, S, stay, { alpha: t > 0 ? 0.35 : 1 })
-        if (t > 0) { const N = work(q.motion, q.things), turn = turnOf(N) * DEGREE / 2, s = Math.abs(turn) < 1e-6 ? 1 : turn / Math.sin(turn), part = work('e^(t B)', { t: t * s * Math.sign(N[0] || 1), B: as('point', only('point', N)) }); snake(w, S, carrying('N X ~N', { N: part })) }
-        if (phase === 'asking') { snake(w, pose(g), stay, { ghost: true }); noseLine(w, pose(g)) } else if (guessed) { snake(w, pose(g), stay, { ghost: true, alpha: 0.6 }); tag(w, w.at(g.at), 'you') }
-      },
-    })
-    const show = readout(stage)
-    function open(i) {
-      q = UNSEEN[i]; Object.assign(g, q.from); below.replaceChildren()
-      const S = pose({ at: q.start, turn: q.turn ?? 0 }), lands = text => then(only('motor', work(text, q.things)), S)
-      question(below, {
-        id: `read-${i}`, say: `${i + 1} of ${UNSEEN.length}. ${q.say}`, hint: q.hint, why: q.why, right: 'right', replies: Object.fromEntries(Object.entries(q.wrong).map(([k, [, text]]) => [k, text])),
-        after: i + 1 < UNSEEN.length ? [button('Another', 'quiet strong', () => open(i + 1))] : [],
-        begin() { phase = 'asking'; t = 0; f.stop(); f.redraw(); f.say(); show(q.shows) },
-        guess: () => ({ ...g }),
-        judge: mine => (alike(pose(mine), lands(q.motion)) ? 'right' : Object.keys(q.wrong).find(k => alike(pose(mine), lands(q.wrong[k][0])))),
-        async run({ guessed: mine }) { guessed = mine; phase = 'running'; await f.play(1.6, now => { t = Math.max(1e-6, ease(now)) }); f.say() },
-      })
-    }
-    open(0)
-  }
-
   // ---- Holding on ----
-
-  function push({ stage, below, question }) {
-    const START = { grip: [1, -1.5], tip: [1, 0.5] }, set = structuredClone(START), HOME = put(0, 0, 0)
-    let M = HOME, J = [0, 0, 0], phase = 'asking', left = 0, pushed = false
-    const F = () => work('Q ∨ P / 2', { Q: pointAt(...set.tip), P: pointAt(...set.grip) })
-    const go = () => { M = HOME; J = only('line', F()).map(v => 2.2 * v); left = 150; pushed = true; f.run() }
-    const f = figure(stage, {
-      handles: [
-        { name: 'Where the push goes through', look: 'on-line', where: () => set.grip, move: at => { const by = at.map((v, k) => settle(v) - set.grip[k]); set.grip = set.grip.map((v, k) => v + by[k]); set.tip = set.tip.map((v, k) => v + by[k]); M = HOME; pushed = false }, done: go, shown: () => phase === 'free' },
-        { name: 'Which way it pushes', look: 'on-line', where: () => set.tip, move: at => { set.tip = at.map(v => settle(v)); M = HOME; pushed = false }, done: go, shown: () => phase === 'free' },
-      ],
-      label: () => `A body, and a push: ${written(F())}.`,
-      step() {
-        if (left-- <= 0) return f.run(false)
-        J = J.map(j => j * Math.exp(-1.5 / 60)); M = algebra.travel(M, J, 1 / 60)
-      },
-      draw(w) {
-        const push = F()
-        line(w, only('line', push), { name: 'F', width: 2, alpha: 0.7 })
-        if (pushed) body(w, through(HOME), RED_ALONE, { alpha: 0.3, size: 1.6 })
-        body(w, through(M), RED_ALONE, { size: 1.6 })
-        arrow(w.ctx, w.at(set.grip), w.at(set.tip), { colour: LINE, width: 6 })
-        if (phase === 'free') point(w, only('point', work('⋆F', { F: push })))
-        show(`F = ${written(push, 1)}`)
-      },
-    })
-    const show = readout(stage), clockwise = work('⋆F', { F: F() })[6] > 0
-    question(below, {
-      id: 'push', say: 'This push goes up, past its right side. It will go up. What else?', picks: ['It turns clockwise', 'It turns anticlockwise', 'Nothing else'], right: clockwise ? 0 : 1,
-      replies: { 0: 'Push up on the right side of a book lying on a table, and its top swings left.', 2: 'Only a push through its middle does nothing else.' },
-      why: 'A push has a place as well as a direction, so it is a line, the same kind of thing as a mirror. `e1` pushes up, and `e0` twists clockwise, so the `−e0` here is the turning. As it sets off, the green point is what it turns about.',
-      begin() { phase = 'asking'; Object.assign(set, structuredClone(START)); M = HOME; pushed = false; left = 0; f.run(false); f.redraw(); f.say() },
-      async run({ quick }) { phase = 'free'; if (!quick) go(); f.redraw(); f.say() },
-    })
-  }
-
-  function handsHeld({ stage, below }) {
-    const world = among([RED], { jitter: 0, drag: 5, clasp: 70, reach: 3.4, speed: 1, species: [{ colour: 'tomato', nose: 1 }], pull: [], seat: [[[0, -2, 13]]] }), palms = hands(algebra, world.seat[0][0])
-    const some = far => far * (2 * Math.random() - 1), show = readout(stage)
-    const go = on => { t.f.run(on); letGo.textContent = on ? 'Pull them apart' : 'Let them go' }
-    const t = tank(stage, algebra, {
-      world, start: [{ at: [0.9, 1.8], turn: 25 }, { at: [-0.7, -1.5], turn: -30 }], reach: 5, still: true, holds: { 0: 'The one in front', 1: 'The one behind' }, done: () => go(true), label: () => 'Two bodies reaching for each other’s hands.',
-      over(w, places, life, bodies) {
-        const held = [[0, 1], [1, 0]].map(([a, b]) => { const H = then(bodies[a].M, palms.R), G = then(bodies[b].M, palms.L); return { H, G, L: algebra.clasp(H, G, world.clasp, world.reach) } }).filter(({ L }) => Math.hypot(...L.slice(0, 2)) > 0.05)
-        for (const { H, G, L } of held) {
-          const h = place(H, [0, 0, 1]), g = place(G, [0, 0, 1]), strong = Math.hypot(L[0], L[1]), long = Math.min(0.45 * Math.hypot(g[0] - h[0], g[1] - h[1]), strong / 22) / Math.max(1e-6, strong)
-          line(w, only('line', work('G ∨ H', { G: as('point', g), H: as('point', h) })), { width: 1.5, alpha: 0.6 })
-          arrow(w.ctx, w.at(h), w.at([h[0] - L[1] * long, h[1] + L[0] * long]), { colour: LINE, width: 5 }); arrow(w.ctx, w.at(g), w.at([g[0] + L[1] * long, g[1] - L[0] * long]), { colour: LINE, width: 5 })
-          point(w, h); point(w, g)
-        }
-        show(held.length === 0 ? '' : 'L = G ∨ H', held.length === 0 ? 'Out of reach.' : 'The line through both hands.')
-      },
-    })
-    const letGo = below.appendChild(button('Let them go', 'quiet strong', () => {
-      if (!t.f.going) return go(true)
-      go(false); t.reset([{ at: [some(1.2), 1.8], turn: some(50) }, { at: [some(1.2), -1.7], turn: some(50) }])
-    }))
-    note(below, 'Where the line misses a middle, it turns that body. A little `e0` is added to it, a twist, until both face the way their hands do.')
-  }
 
   function snakes({ below, fill }) {
     const world = among([RED], { count: 220, seat: [[[0, -2, 13]]] }), [me] = world.species, host = make('div', 'free')
-    const MADE = { Snakes: { seat: [0, -2, 13], swim: 10, nose: 1, pull: -3, jitter: 1 }, Wheels: { seat: [0, -2, 90], swim: 5, nose: 1, pull: -3, jitter: 3 }, Skins: { seat: [2, 0, 15], swim: 1, nose: -1, pull: 0, jitter: 1 } }
+    const MADE = { Snakes: { seat: [0, -2, 13], swim: 10, pull: -3, jitter: 1 }, Wheels: { seat: [0, -2, 90], swim: 5, pull: -3, jitter: 3 }, Skins: { seat: [2, 0, 15], swim: 1, pull: 0, jitter: 1 } }
     function pad() {
-      const T = make('p', 'note'), tell = () => T.replaceChildren(formula(`T = ${written(as('motor', pose({ at: world.seat[0][0], turn: world.seat[0][0][2] })))}`)), changed = () => { dish.set(world); tell() }
-      host.replaceChildren(seatPad(algebra, world, 0, 0, changed), T, dial('Swims', { least: 0, most: 15, by: 0.5, get: () => me.swim, set: v => { me.swim = v; changed() } })); tell()
+      const changed = () => dish.set(world)
+      host.replaceChildren(seatPad(algebra, world, 0, 0, changed), dial('Swims', { least: 0, most: 15, by: 0.5, get: () => me.swim, set: v => { me.swim = v; changed() } }))
     }
     const row = below.appendChild(make('div', 'buttons'))
-    for (const [name, { seat, swim, nose, pull, jitter }] of Object.entries(MADE)) row.append(button(name, 'quiet strong', () => { world.seat = [[[...seat]]]; world.pull = [[pull]]; world.jitter = jitter; Object.assign(me, { swim, nose }); dish.restart(world); pad() }))
+    for (const [name, { seat, swim, pull, jitter }] of Object.entries(MADE)) row.append(button(name, 'quiet strong', () => { world.seat = [[[...seat]]]; world.pull = [[pull]]; world.jitter = jitter; me.swim = swim; dish.restart(world); pad() }))
     below.append(host)
     fill(world); pad()
   }
@@ -2309,19 +2197,16 @@ function journey({ algebra, dish, everything }) {
     { id: 'dot', title: 'One dot', says: 'Alone, it does nothing.', build: twoDots },
     { id: 'shoals', title: 'The same number, 300 dots', says: 'Nobody is in charge. Each dot feels only the ones close by.', build: shoals },
     { id: 'chase', title: 'It needn’t be mutual', says: 'Red likes green. Green can’t stand red.', build: chase },
-    { id: 'table', title: 'It’s only a table', says: 'Each row is one colour, and how much it likes each colour in turn. Drag a number up or down.', build: dotTable },
-    { id: 'front', title: 'A front', says: 'Dots look the same all round. This red has a front, with an eye on it. Turn it by the ring, and throw it.', build: front },
-    { id: 'swim', title: 'It swims, and it steers', says: 'Red pushes itself towards its front. What it likes pulls it by the eye, so it turns that way. Drag green.', build: swims },
-    { id: 'seat', title: 'Where should the next one sit?', says: 'A like only says how much. To link up, red needs a seat for the next one: a place and a turn. Put it behind red.', build: sitHere },
-    { id: 'mirror', title: 'A letter is a mirror', says: 'A place and a turn in one thing: algebra can do that, and it starts with mirrors. `e1` is an upright one. Write it on both sides of a thing, `e1 X e1`, and the thing flips.', build: oneMirror },
-    { id: 'turn', title: 'Two mirrors make a turn', says: '`m` is another mirror, leaning over by 30°.', build: leaning },
-    { id: 'rules', title: 'Two rules', says: '`e1 e1 = 1`: the same flip twice is nothing. `e1 e2 = −e2 e1`: swap two neighbours and the sign changes.', build: letters },
-    { id: 'slide', title: 'Side by side, they slide it', says: '`e0` is a mirror infinitely far away. Take 2 of it from `e1`, and the mirror stands 2 to the right: `m = e1 − 2e0`.', build: sideBySide },
-    { id: 'ring', title: 'Again and again', says: 'So a seat is two mirrors multiplied. Call it `T`. This one is 2 behind, turned 30°.', build: again },
-    { id: 'read', title: 'Now read these', says: 'Three you haven’t seen. Put the ghost where `X` will land.', build: unseen },
-    { id: 'push', title: 'A push is a line', says: 'A dot has no sides. With a front there are sides too, so it matters where you push.', build: push },
-    { id: 'hands', title: 'Two hands, one line', says: 'The arm behind one reaches for the arm in front of the other. There is one line through both hands, and it pulls both bodies, equally hard and opposite ways. Drag one off, and let go.', build: handsHeld },
-    { id: 'snakes', title: 'Two hundred reds', says: 'Each wants the next one behind it, turned a little. Move the ghost, and they build something else.', build: snakes },
+    { id: 'table', title: 'It’s only a table', says: 'Each row says how much one colour likes each colour. Red can’t stand red. Drag that up, and they hunt in packs.', build: dotTable },
+    { id: 'front', title: 'A front', says: 'Dots look the same all round. This red has a front, with an eye on it. Turn it by the ring out in front, and throw it.', build: front },
+    { id: 'swim', title: 'It swims, and it steers', says: 'A tail means it swims, towards its front. What it likes pulls it by the eye, so it turns that way. Drag green.', build: swims },
+    { id: 'seat', title: 'Where should gold sit?', says: 'A like only says how much. An arm holds on, and it has to know where: a place and a turn. Move the ghost, turn it, and gold comes and sits there.', build: sitHere },
+    { id: 'mirror', title: 'A letter is a mirror', says: 'Algebra can hold a place and a turn in one thing. It starts with a mirror. Written on both sides of `X`, it flips it, and each side does half of the work. Flip it in one, then in the other.', build: oneMirror },
+    { id: 'turn', title: 'Two mirrors make a turn', says: '`m` is another mirror, leaning over.', build: leaning },
+    { id: 'rules', title: 'Two rules', says: 'The same flip twice is nothing: `e1 e1 = 1`. Swap two different ones, and the half turn goes backwards: `e2 e1 = −e1 e2`.', build: letters },
+    { id: 'slide', title: 'Side by side, they slide it', says: 'Now `m` is upright too, 2 to the right of `e1`.', build: sideBySide },
+    { id: 'ring', title: 'Again and again', says: 'So any seat is two mirrors multiplied. Call it `T`. This one is 2 behind, turned 30°.', build: again },
+    { id: 'snakes', title: 'Two hundred reds', says: 'Every red wants a next red. Move the ghost, or turn it, and they build something else.', build: snakes },
     { id: 'stripes', title: 'Who holds whom', says: 'Each square is a seat: where the row wants the column. Blue holds nobody, so the chains stop at three. Tap blue’s red square.', build: stripes },
     { id: 'build', title: 'Bring back green', says: 'Your snakes, and green. They don’t notice each other yet. Give red a taste for green, and give green something to fear.', build },
     { id: 'all', title: 'Everything', says: '', build: everything },
@@ -2388,11 +2273,10 @@ const inAddress = () => { try { return worldFrom(decodeURIComponent(location.has
 let world = worldFrom(stored(KEY)) ?? fresh(PRESETS[0])
 // Once a hand has changed it, it isn't the world in the address any more.
 const moveOn = () => { keep(); if (location.hash !== '#all') history.replaceState(null, '', '#all') }
-const dials = panel($('panel'), { algebra, dish, changed: () => { dish.set(world); moveOn() } })
+const named = () => { retitle('Everything', world.says); for (const b of $('worlds').children) b.setAttribute('aria-pressed', b.textContent === world.name) }
+const dials = panel($('panel'), { algebra, dish, changed: () => { dish.set(Object.assign(world, SURPRISE)); named(); moveOn() } })
 function choose(next) {
-  world = fresh(next); keep()
-  retitle('Everything', world.says)
-  for (const b of $('worlds').children) b.setAttribute('aria-pressed', b.textContent === world.name)
+  world = fresh(next); keep(); named()
   fill(world); dials.show(world)
 }
 $('worlds').append(...PRESETS.map(p => button(p.name, 'quiet', () => { choose(p); moveOn() })), button('Surprise me', 'quiet strong', () => { choose(surprise()); moveOn() }))
