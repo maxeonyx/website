@@ -120,10 +120,8 @@ function steer({ clientX: x, clientY: y }) {
 }
 addEventListener("pointerdown", (event) => {
   if (event.target.closest("a") !== null) return;
-  if (game === undefined) {
-    controls.press("start", true);
-    touches.set(event.pointerId, { move() {}, lift() { controls.press("start", false); } });
-  } else if (event.pointerType !== "mouse") {
+  if (game === undefined) asked = true;
+  else if (event.pointerType !== "mouse") {
     const button = event.target.closest("button");
     if (button !== null) touches.set(event.pointerId, hold(button));
     else if (![...touches.values()].some(({ steers }) => steers === true)) touches.set(event.pointerId, steer(event));
