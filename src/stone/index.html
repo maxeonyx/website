@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1a18">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; media-src blob: mediastream:">
+<title>Stone</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: #1b1a18; color: #e9e3d6; font: 400 1.25rem/1.4 Georgia, "Iowan Old Style", serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  body { display: grid; place-items: center; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  canvas, video { max-width: 100vw; max-height: 100dvh; }
+  canvas { width: 100vw; height: 100dvh; object-fit: contain; display: none; }
+  video { position: fixed; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
+  body.on canvas { display: block; }
+  #start { display: grid; justify-items: center; gap: 1.6rem; text-align: center; padding: 1.5rem; max-width: 30rem; }
+  body.on #start { display: none; }
+  #start p { text-wrap: balance; }
+  button { font: inherit; color: #1b1a18; background: #e9e3d6; border: 0; border-radius: 2rem; padding: 0.7rem 2.2rem; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #b98d5a; outline-offset: 3px; }
+  #say, #keep { position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 1.5rem); text-align: center; text-shadow: 0 1px 6px #000a; pointer-events: none; }
+  #keep { display: none; }
+  body.end #keep { display: block; }
+  body.end #keep button { pointer-events: auto; }
+  body.end #say { display: none; }
+  svg { width: min(80vw, 22rem); }
+  .phone { animation: slide 6s ease-in-out infinite; }
+  .sight { animation: look 6s ease-in-out infinite; }
+  .pebble { animation: shuffle 6s steps(1) infinite; }
+  @keyframes slide { 0%, 8% { transform: translateX(-46px); } 30%, 100% { transform: none; } }
+  @keyframes look { 0%, 32% { opacity: 0; } 42%, 94% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes shuffle { 0%, 45% { opacity: 0; } 46% { opacity: 1; transform: translateX(34px); } 55% { transform: translateX(24px); } 62% { transform: translateX(16px); } 69% { transform: translateX(20px); } 76% { transform: translateX(6px); } 85% { transform: translateX(-4px); } 94% { opacity: 1; } 95%, 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .phone, .sight, .pebble { animation: none; } }
+</style>
+<div id="start">
+  <svg viewBox="0 0 320 210" role="img" aria-label="A phone lying on a stack of books, its camera past the edge, looking down at a table">
+    <path class="sight" d="M194 62 L148 186 H262 Z" fill="#e9e3d6" fill-opacity=".14"/>
+    <g fill="none" stroke="#e9e3d6" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M8 187 H312"/>
+      <rect x="34" y="161" width="112" height="25" rx="2"/><path d="M44 161 V186"/>
+      <rect x="44" y="131" width="98" height="30" rx="2"/><path d="M132 131 V161"/>
+      <rect x="30" y="102" width="114" height="29" rx="2"/><path d="M41 102 V131"/>
+      <rect x="40" y="64" width="102" height="38" rx="2"/><path d="M130 64 V102"/>
+    </g>
+    <g class="phone"><rect x="76" y="54" width="128" height="9" rx="4" fill="#e9e3d6"/><rect x="189" y="62" width="10" height="4" rx="1" fill="#b98d5a"/></g>
+    <path class="pebble" d="M190 186 c-3 -11 7 -17 18 -16 c12 1 17 8 14 16 z" fill="#b98d5a"/>
+  </svg>
+  <p id="words">You need a stone. One move each, in turn, until the table is empty again.</p>
+  <button id="go">Start</button>
+</div>
+<canvas id="screen"></canvas>
+<p id="say" role="status"></p>
+<p id="keep"><button id="save">Save</button></p>
+<video id="eye" playsinline muted autoplay></video>
+<script type="module">
+{
+// When to take the picture. Feed it small frames of the table, in order, and it
+// says when hands are in, when they have gone, how much changed, whether the
+// table is empty, and whether it is looking somewhere else altogether. It keeps
+// no clock and touches nothing outside itself.
+//
+// It rests on one fact: a hand has to cross the edge of the picture. So "hands
+// gone" is "the edge looks as it did, and nothing is moving". A stone can lie
+// across the edge too, so a hand has also gone if most of what crossed the edge
+// has just drawn back.
+
+const RIM = 3; // px: how deep the edge is
+const QUIET = 0.14; // s without movement once the edge is clear
+const LEFT = 0.25; // s without movement once a hand has gone but something lies across the edge
+const HOLD = 1; // s a hand has to keep still to be in the picture
+const RESTLESS = 1; // s of a clear edge after which movement no longer matters: leaves in the sun
+const DRIFT = 1; // log units/s: light changes slower than this, hands don't
+const FLOOR = [0.13, 0.08, 0.1]; // log units of light, red-green and blue-green that count as covered
+const FLEETING = 0.3; // s: nobody reaches in and out faster than this, but a knocked table settles
+const LOOK = 2; // s the empty table has to keep still at the start
+
+const SCRAP = 0.03; // of the picture: a stone half off the table is smaller than this, an arm bigger
+const TONES = 8;
+const BINS = 256; // of 1/64 log unit
+const BANDS = 52; // of 1/256, which bounds how strong a flicker is believed
+const STILL = [0, 0, 0, 0];
+
+function createShutter(w, h) {
+  const n = w * h;
+  const cells = Array.from({ length: n }, (_, i) => i);
+  const x = (i) => i % w;
+  const y = (i) => (i / w) | 0;
+  const fromEdge = Uint8Array.from(cells, (i) => Math.min(x(i), y(i), w - 1 - x(i), h - 1 - y(i)));
+  const rim = Uint8Array.from(fromEdge, (d) => (d < RIM ? 1 : 0));
+  const sides = [(i) => y(i) < RIM, (i) => y(i) >= h - RIM, (i) => x(i) < RIM, (i) => x(i) >= w - RIM].map((on) => Uint8Array.from(cells, (i) => (on(i) ? 1 : 0)));
+  const inner = Uint8Array.from(fromEdge, (d) => (d >= RIM + 2 ? 1 : 0));
+  const deep = Uint8Array.from(fromEdge, (d) => (d > h * 0.18 ? 1 : 0));
+
+  let table; // the table as it was when nobody was there; follows the light
+  let older; // how it looked before that, while something that may be a hand lies across the edge
+  let bare; // the empty table; follows the light with it
+  const grain = new Float32Array(3 * n).fill(0.05); // how restless each cell is by itself: noise, leaves in the sun
+  let pose = STILL; // how the phone has moved since `bare`, in cells
+  const recent = []; // the last few frames, for movement
+  const stirs = []; // how much moved, over the last few seconds
+  let visit; // someone is in the picture
+  let lights = []; // what the light did, worked out for this frame
+  let views = []; // and what earlier looks look like from where the phone is now
+  let crossedSince; // something has lain across the edge, unmoving
+  let quietSince;
+  let last;
+
+  return { see };
+
+  function see(rgba, t) {
+    const now = read(rgba, w, h);
+    lights = [];
+    views = [];
+    recent.push({ t, planes: now });
+    while (recent.length > 2 && recent[1].t <= t - 0.1) recent.shift();
+    const stir = count(differs(now, recent[0].planes));
+    stirs.push({ t, stir });
+    while (stirs[0].t < t - 3) stirs.shift();
+    // Some cameras are never quite still, so quiet is close to how quiet it has lately been.
+    const calm = stirs.map((s) => s.stir).sort((a, b) => a - b)[stirs.length >> 2];
+    const moving = stir >= Math.max(n * 0.0015, Math.min(n * 0.012, calm * 2));
+    if (moving || quietSince === undefined) quietSince = t;
+    const quiet = t - quietSince;
+    const dt = Math.min(0.1, t - (last ?? t));
+    last = t;
+
+    if (table === undefined) {
+      if (quiet >= LOOK) {
+        table = now;
+        bare = Float32Array.from(now);
+        return { ready: true, hands: false };
+      }
+      listen(now, dt, 0.1);
+      return { hands: false };
+    }
+
+    pose = settle(now, bare, pose);
+    const over = covered(now, 1);
+    // Harder to be gone than to arrive, so that an arm the colour of the table isn't lost.
+    const across = count(visit === undefined ? over : covered(now, 0.6), rim);
+
+    if (visit === undefined) {
+      if (across < 5) crossedSince = undefined;
+      else crossedSince ??= t;
+      const creeping = crossedSince !== undefined && t - crossedSince >= LEFT;
+      if (!creeping && (!moving || (across < 5 && count(over) < 100))) {
+        if (pose !== STILL && !moving) rest();
+        follow(now, over, dt, table, bare);
+        listen(now, dt, 0.1, over);
+        return { hands: false };
+      }
+      visit = { since: t, crept: creeping && !moving, lit: Float32Array.from(table), clearSince: undefined, reached: 0, edge: [], pauses: [] };
+    }
+    if (pose === STILL) follow(now, over, dt, visit.lit);
+    listen(now, dt, 0.03, over);
+
+    visit.clearSince = across >= 5 ? undefined : (visit.clearSince ?? t);
+    // A shaken phone differs on every side at once; a hand comes in from one or two.
+    if (pose === STILL && count(over, deep) >= 8 && sides.some((side) => count(over, side) < 3)) visit.reached += dt;
+    visit.edge.push({ t, across });
+    while (visit.edge[0].t < t - 0.8) visit.edge.shift();
+
+    const clear = visit.clearSince !== undefined;
+    if (clear && (quiet >= QUIET || t - visit.clearSince >= RESTLESS)) return end(false);
+    const most = Math.max(...visit.edge.map((e) => e.across));
+    if (quiet >= LEFT && most - across >= Math.max(8, most * 0.4) && attached(over) <= n * SCRAP) return end(false);
+    if (returned(now, quiet)) return end(false);
+    if (quiet >= HOLD) return end(true);
+    return { hands: true };
+
+    // A visit is worth a picture if it reached in among the things or changed
+    // any of them. Someone's jersey at the edge does neither.
+    function end(hand) {
+      const reached = visit.reached >= 0.15 && (visit.clearSince ?? t - quiet) - visit.since >= FLEETING;
+      const change = differs(now, placed(table));
+      // Whoever was still enough to be in the last picture may be what has gone.
+      const gone = older !== undefined && count(change, rim) >= 5;
+      const due = reached || gone || (!visit.crept && count(change, inner) >= 4);
+      rest();
+      older = clear ? undefined : table;
+      visit = undefined;
+      accept(now, over);
+      if (!due) return { hands: hand };
+      const size = Math.min(1, count(change, inner) / (n * 0.03));
+      const elsewhere = count(change) > n * 0.6;
+      const empty = clear && !elsewhere && count(differs(table, bare)) < n * 0.002;
+      return { hands: hand, tock: { hand, size, empty, elsewhere } };
+    }
+  }
+
+  // An arm that has gone away never comes back to quite the same place. So if the
+  // edge looks as it did in an earlier pause, and didn't in between, that is how
+  // it looks with nobody there, whatever was thought before.
+  function returned(now, quiet) {
+    const same = visit.pauses.map((pause) => count(differs(now, pause.look), rim));
+    visit.pauses.forEach((pause, i) => { pause.left ||= same[i] >= 12; });
+    if (quiet < LEFT) return false;
+    if (visit.pauses.some((pause, i) => pause.left && same[i] < 5)) return true;
+    if (same.every((cells) => cells >= 5)) visit.pauses = [...visit.pauses.slice(-2), { look: now, left: false }];
+    return false;
+  }
+
+  // How much of what covers the table hangs together with the edge.
+  function attached(over) {
+    const todo = cells.filter((i) => over[i] === 1 && rim[i] === 1);
+    const seen = new Uint8Array(n);
+    for (const i of todo) seen[i] = 1;
+    for (let k = 0; k < todo.length; k++) {
+      for (const i of [todo[k] - 1, todo[k] + 1, todo[k] - w, todo[k] + w]) {
+        if (over[i] === 1 && seen[i] === 0) { seen[i] = 1; todo.push(i); }
+      }
+    }
+    return todo.length;
+  }
+
+  // Where someone is over the table. Light that slid across it during a visit
+  // is not a hand, nor is the table that a resting hand had covered.
+  function covered(now, limit) {
+    const over = differs(now, placed(table), limit);
+    for (const look of visit === undefined ? [] : [older, visit.lit]) {
+      if (look === undefined) continue;
+      const other = differs(now, placed(look), limit);
+      for (let i = 0; i < n; i++) over[i] &= other[i];
+    }
+    return over;
+  }
+
+  // Cells where two looks differ by more than the light does.
+  function differs(a, b, strictness = 1) {
+    const mark = new Uint8Array(n);
+    for (let c = 0; c < 3; c++) {
+      const shift = light(a, b, c);
+      for (let i = 0; i < n; i++) {
+        const k = c * n + i;
+        const d = a[k] - b[k] - shift[i];
+        const limit = strictness * FLOOR[c] + 4 * grain[k];
+        if (d > limit || d < -limit) mark[i] = 1;
+      }
+    }
+    // A lone cell is noise.
+    const out = new Uint8Array(n);
+    for (let j = 1; j < h - 1; j++) {
+      for (let i = 1; i < w - 1; i++) {
+        const k = j * w + i;
+        if (mark[k] === 1 && mark[k - 1] + mark[k + 1] + mark[k - w] + mark[k + w] >= 2) out[k] = 1;
+      }
+    }
+    return out;
+  }
+
+  // What the light did to the whole picture between two looks, for each cell. A
+  // camera brightens its darks and its lights by different amounts, and mains
+  // flicker comes in bands across the picture, so both are allowed for, a little.
+  function light(a, b, c) {
+    let known = lights.find((l) => l.a === a && l.b === b && l.c === c);
+    if (known === undefined) lights.push(known = { a, b, c, shift: relight(a, b, c) });
+    return known.shift;
+  }
+
+  function relight(a, b, c) {
+    const d = new Float32Array(n);
+    const all = new Float32Array(BINS), tones = new Float32Array(TONES * BINS);
+    for (let i = 0; i < n; i++) {
+      const v = a[c * n + i] - b[c * n + i];
+      if (Number.isNaN(v)) continue;
+      d[i] = v;
+      const bin = Math.max(0, Math.min(BINS - 1, (v * 64 + BINS / 2) | 0));
+      all[bin]++;
+      tones[Math.round(tone(b[i])) * BINS + bin]++;
+    }
+    const middle = (median(all) - BINS / 2) / 64;
+    const curve = Array.from({ length: TONES }, (_, k) => {
+      const level = tones.subarray(k * BINS, (k + 1) * BINS);
+      if (level.reduce((x, y) => x + y) < n * 0.03) return middle;
+      return middle + Math.max(-0.2, Math.min(0.2, (median(level) - BINS / 2) / 64 - middle));
+    });
+
+    const out = new Float32Array(n);
+    for (let j = 0; j < h; j++) {
+      const row = new Float32Array(BANDS);
+      for (let i = j * w; i < (j + 1) * w; i++) {
+        const at = Number.isNaN(b[i]) ? 0 : tone(b[i]), low = Math.min(TONES - 2, at | 0);
+        out[i] = curve[low] + (curve[low + 1] - curve[low]) * (at - low);
+        row[Math.max(0, Math.min(BANDS - 1, ((d[i] - out[i]) * 256 + BANDS / 2) | 0))]++;
+      }
+      if (c !== 0) continue;
+      const band = (median(row) - BANDS / 2) / 256;
+      for (let i = j * w; i < (j + 1) * w; i++) out[i] += band;
+    }
+    return out;
+  }
+
+  function listen(now, dt, most, over) {
+    const before = recent[0].planes;
+    const near = over === undefined ? undefined : around(over);
+    for (let c = 0; c < 3; c++) {
+      const shift = light(now, before, c);
+      for (let i = 0; i < n; i++) {
+        if (near?.[i] === 1) continue;
+        const k = c * n + i;
+        grain[k] += (Math.min(most, Math.abs(now[k] - before[k] - shift[i])) - grain[k]) * dt;
+      }
+    }
+  }
+
+  // Follows the phone as it sags or shakes, by the table's own pattern. What is
+  // on the table and who is over it stand out as misfits and count for little.
+  // A pose has to explain a good part of the misfit, or the phone hasn't moved.
+  function settle(now, bare, pose) {
+    const still = fit(now, bare);
+    if (still.misfit < n * 0.004) return STILL;
+    let best = STILL, least = still.misfit * 0.7;
+    for (let round = 0; round < 4; round++) {
+      const { misfit, step } = pose === STILL ? still : fit(now, warp(bare, pose, 1));
+      if (misfit < least) { best = pose; least = misfit; }
+      if (Math.max(...step.map(Math.abs)) < 0.04) break;
+      pose = pose.map((v, p) => v + step[p]);
+      if (Math.max(...pose.map(Math.abs)) > w * 0.2) break;
+    }
+    return best;
+  }
+
+  // How badly two looks fit, and the small slide, turn and zoom that would mend it.
+  function fit(now, seen) {
+    const shift = light(now, seen, 0);
+    const A = new Float64Array(16), B = new Float64Array(4);
+    let misfit = 0;
+    for (let j = 2; j < h - 2; j++) {
+      for (let i = 2; i < w - 2; i++) {
+        const k = j * w + i;
+        const r = now[k] - seen[k] - shift[k];
+        const gx = (seen[k + 1] - seen[k - 1]) / 2, gy = (seen[k + w] - seen[k - w]) / 2;
+        const X = (2 * i) / w - 1, Y = (2 * j - h) / w;
+        if (Number.isNaN(r) || Number.isNaN(gx) || Number.isNaN(gy)) continue;
+        const strange = (r / 0.08) ** 2;
+        misfit += strange / (1 + strange);
+        const weight = 1 / (1 + strange) ** 2;
+        const row = [gx, gx * X + gy * Y, gy * X - gx * Y, gy];
+        for (let p = 0; p < 4; p++) {
+          B[p] -= weight * row[p] * r;
+          for (let q = 0; q < 4; q++) A[4 * p + q] += weight * row[p] * row[q];
+        }
+      }
+    }
+    for (let p = 0; p < 4; p++) A[5 * p] += n * 4e-5;
+    return { misfit, step: solve(A, B) };
+  }
+
+  function rest() {
+    if (pose === STILL) return;
+    table = warp(table, pose);
+    bare = warp(bare, pose);
+    if (older !== undefined) older = warp(older, pose);
+    pose = STILL;
+  }
+
+  // A look as it would be from where the phone is now. What it hadn't seen is NaN,
+  // which differs from nothing.
+  function warp(from, [a, b, c, d], planes = 3) {
+    const out = new Float32Array(planes * n);
+    for (let i = 0; i < n; i++) {
+      const X = (2 * x(i)) / w - 1, Y = (2 * y(i) - h) / w;
+      const u = x(i) - a - b * X + c * Y, v = y(i) - d - c * X - b * Y;
+      if (u < 0 || v < 0 || u >= w - 1 || v >= h - 1) {
+        for (let o = 0; o < planes; o++) out[o * n + i] = NaN;
+        continue;
+      }
+      const k = (v | 0) * w + (u | 0), p = u % 1, q = v % 1;
+      for (let o = 0; o < planes; o++) {
+        const at = o * n + k;
+        out[o * n + i] = (from[at] * (1 - p) + from[at + 1] * p) * (1 - q) + (from[at + w] * (1 - p) + from[at + w + 1] * p) * q;
+      }
+    }
+    return out;
+  }
+
+  // Where nobody is over the table, it takes on the light as that slowly changes.
+  function follow(now, over, dt, ...looks) {
+    const most = DRIFT * dt;
+    const near = around(over);
+    for (let i = 0; i < n; i++) {
+      if (near[i] === 1) continue;
+      for (let k = i; k < 3 * n; k += n) {
+        const step = Math.max(-most, Math.min(most, now[k] - looks[0][k]));
+        for (const look of looks) look[k] = Number.isNaN(look[k]) ? now[k] : look[k] + step;
+      }
+    }
+  }
+
+  function around(mask) {
+    let from = mask;
+    for (const step of [1, w]) {
+      const to = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (from[i] === 1) for (let q = -4; q <= 4; q++) if (i + q * step >= 0 && i + q * step < n) to[i + q * step] = 1;
+      from = to;
+    }
+    return from;
+  }
+
+  // The table is now as it looks. Where nobody changed it, the empty table has
+  // the same new light.
+  function accept(now, over) {
+    for (let c = 0; c < 3; c++) {
+      const shift = light(now, table, c);
+      for (let i = 0; i < n; i++) {
+        const k = c * n + i;
+        if (Number.isNaN(bare[k]) || Number.isNaN(table[k])) bare[k] = now[k];
+        else if (over[i] === 0) bare[k] += now[k] - table[k] - shift[i];
+      }
+    }
+    table = now.slice();
+    // Where the two hardly differ there is nothing on the table, and any difference is the light's.
+    const things = around(differs(table, bare));
+    for (let c = 0; c < 3; c++) {
+      const shift = light(table, bare, c);
+      for (let i = 0; i < n; i++) if (things[i] === 0) bare[c * n + i] += 0.3 * (table[c * n + i] - bare[c * n + i] - shift[i]);
+    }
+  }
+
+  function placed(look) {
+    if (pose === STILL) return look;
+    let known = views.find((v) => v.look === look && v.pose === pose);
+    if (known === undefined) views.push(known = { look, pose, seen: warp(look, pose) });
+    return known.seen;
+  }
+}
+
+function count(mask, where) {
+  let sum = 0;
+  if (where === undefined) for (let i = 0; i < mask.length; i++) sum += mask[i];
+  else for (let i = 0; i < mask.length; i++) sum += mask[i] & where[i];
+  return sum;
+}
+
+// Where the middle of a histogram falls.
+function median(bins) {
+  let left = 0;
+  for (let i = 0; i < bins.length; i++) left += bins[i];
+  left /= 2;
+  for (let i = 0; i < bins.length; i++) {
+    if (left <= bins[i]) return i + left / Math.max(1, bins[i]);
+    left -= bins[i];
+  }
+}
+
+const tone = (light) => Math.max(0, Math.min(TONES - 1, ((light - 2.4) / 3.2) * (TONES - 1)));
+
+function solve(A, B) {
+  const m = B.length;
+  const a = Array.from(B, (b, p) => [...A.subarray(m * p, m * p + m), b]);
+  for (let p = 0; p < m; p++) {
+    for (let q = 0; q < m; q++) {
+      if (q === p) continue;
+      const f = a[q][p] / a[p][p];
+      for (let k = p; k <= m; k++) a[q][k] -= f * a[p][k];
+    }
+  }
+  return a.map((row, p) => row[m] / row[p]);
+}
+
+// Light and colour as logs, so that a change of light is something added.
+function read(rgba, w, h) {
+  const n = w * h;
+  const out = new Float32Array(3 * n);
+  const soft = [0, 0, 0];
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let q = -1; q <= 1; q++) {
+          const row = Math.max(0, Math.min(h - 1, j + q)) * w;
+          for (let p = -1; p <= 1; p++) sum += rgba[4 * (row + Math.max(0, Math.min(w - 1, i + p))) + c];
+        }
+        soft[c] = Math.log(sum / 9 + 12);
+      }
+      const k = j * w + i;
+      out[k] = 0.3 * soft[0] + 0.6 * soft[1] + 0.1 * soft[2];
+      out[n + k] = soft[0] - soft[1];
+      out[2 * n + k] = soft[2] - soft[1];
+    }
+  }
+  return out;
+}
+
+// A small wooden knock, louder and lower for a bigger move. `size` is 0 to 1.
+function tock(audio, out, at, size) {
+  const loud = 0.25 + 0.75 * size;
+  const drop = 1 - 0.18 * size;
+  // The bars of a wood block ring out of tune with each other and die within a few hundredths of a second.
+  for (const [hertz, level, fade] of [[190, 0.5 * size + 0.1, 0.05], [610, 0.8, 0.045], [1420, 0.42, 0.028], [2380, 0.2, 0.016], [3900, 0.09, 0.008]]) {
+    const bar = audio.createOscillator();
+    const gain = audio.createGain();
+    bar.frequency.setValueAtTime(hertz * drop * 1.06, at);
+    bar.frequency.exponentialRampToValueAtTime(hertz * drop, at + 0.012);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.linearRampToValueAtTime(level * loud, at + 0.0012);
+    gain.gain.setTargetAtTime(0, at + 0.0012, fade / 2.2);
+    bar.connect(gain).connect(out);
+    bar.start(at);
+    bar.stop(at + 0.3);
+  }
+  // The touch itself: a click of noise.
+  const click = audio.createBufferSource();
+  const grains = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.012), audio.sampleRate);
+  const wave = grains.getChannelData(0);
+  for (let i = 0; i < wave.length; i++) wave[i] = (Math.random() * 2 - 1) * (1 - i / wave.length) ** 4;
+  click.buffer = grains;
+  const dull = audio.createBiquadFilter();
+  dull.type = "lowpass";
+  dull.frequency.value = 1800 + 3200 * size;
+  const gain = audio.createGain();
+  gain.gain.value = 0.35 * loud;
+  click.connect(dull).connect(gain).connect(out);
+  click.start(at);
+}
+
+globalThis.stone = { createShutter, tock };
+}
+{
+const { createShutter, tock } = globalThis.stone;
+
+const RATE = 8; // pictures a second
+const GLANCE = 14; // how many of the last pictures are played between moves
+const LONG = 960; // px: the long side of the film
+const LOOK = 96; // px: the long side of what the shutter sees
+
+const $ = (id) => document.getElementById(id);
+const eye = $("eye"), screen = $("screen"), say = $("say");
+const paint = screen.getContext("2d");
+
+let film = []; // { jpeg, size }
+let shutter, w, h, level; // how the camera saw things when it started
+let stage = "look"; // look: the table live; play: the film, between moves; end: the whole of it
+let audio, speaker, tape;
+let saved; // the finished film as a video, or being made into one
+let over = false; // the table is empty again: whatever the camera sees now is someone picking the phone up
+let showing = 0; // which showing is on: an older one stops
+let away = false;
+
+$("go").onclick = async () => {
+  audio ??= new AudioContext();
+  audio.resume();
+  speaker ??= new DynamicsCompressorNode(audio, { threshold: -8, ratio: 6 });
+  speaker.connect(audio.destination);
+  try {
+    await open();
+  } catch (error) {
+    $("words").textContent = error.name === "NotAllowedError" ? "It needs the camera. What it sees never leaves this phone." : `The camera didn't start (${error.name}).`;
+    $("go").textContent = "Try again";
+    return;
+  }
+  document.body.classList.add("on");
+  document.documentElement.requestFullscreen?.().catch(() => {}); // nicer without the browser's bars, fine with them
+  if (film.length > 2) return finish(); // a film from before the page was closed
+  film = [];
+  watch();
+};
+
+async function open() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 960 }, frameRate: { ideal: 30 } } });
+  eye.srcObject = stream;
+  await eye.play();
+  stream.getVideoTracks()[0].onended = () => { if (document.visibilityState === "visible") open().catch(() => {}); else away = true; };
+  stayAwake();
+}
+
+const stayAwake = () => navigator.wakeLock?.request("screen").catch(() => {});
+
+// A call or a locked phone takes the camera away. The table hasn't gone anywhere.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || eye.srcObject === null) return;
+  stayAwake();
+  audio.resume();
+  if (away || eye.srcObject.getVideoTracks()[0].readyState === "ended" || eye.paused) { away = false; open().catch(() => location.reload()); }
+});
+
+// Which way up the film is, is how the phone lay when it began. Lying flat, it
+// may think it has been turned, so later frames are turned back.
+const heading = () => window.screen.orientation?.angle ?? 0;
+function see(context, width, height) {
+  const turn = (((heading() - level) % 360) + 360) % 360;
+  const across = turn % 180 !== 0;
+  context.save();
+  context.translate(width / 2, height / 2);
+  context.rotate((turn * Math.PI) / 180);
+  const [a, b] = across ? [height, width] : [width, height];
+  context.drawImage(eye, -a / 2, -b / 2, a, b);
+  context.restore();
+}
+
+function watch() {
+  level = heading();
+  const scale = LONG / Math.max(eye.videoWidth, eye.videoHeight);
+  w = Math.round((eye.videoWidth * scale) / 2) * 2;
+  h = Math.round((eye.videoHeight * scale) / 2) * 2;
+  screen.width = w;
+  screen.height = h;
+  const small = LOOK / LONG;
+  const sw = Math.round(w * small), sh = Math.round(h * small);
+  const half = canvas(sw * 4, sh * 4), tiny = canvas(sw, sh, { willReadFrequently: true });
+  const settle = () => createShutter(sw, sh);
+  shutter = settle();
+  let last = -1;
+
+  const each = () => {
+    requestAnimationFrame(each);
+    const t = performance.now() / 1000;
+    if (over || eye.readyState < 2 || t - last < 0.03) return;
+    if (stage === "look") see(paint, w, h);
+    last = t;
+    see(half, sw * 4, sh * 4);
+    tiny.drawImage(half.canvas, 0, 0, sw, sh);
+    const { data } = tiny.getImageData(0, 0, sw, sh);
+    const seen = shutter.see(data, t);
+    if (seen.ready === true) {
+      take({ size: 0 });
+      say.textContent = "Put the stone on the table.";
+    }
+    if (seen.tock === undefined) return;
+    if (film.length < 2 && (seen.tock.empty || seen.tock.elsewhere)) {
+      // Nobody has begun. If the phone was moved, look at the table afresh.
+      if (seen.tock.elsewhere) { film = []; shutter = settle(); say.textContent = ""; }
+      return;
+    }
+    tock(audio, speaker, audio.currentTime, seen.tock.size);
+    say.textContent = "";
+    document.body.classList.remove("end");
+    const taken = take(seen.tock);
+    over = seen.tock.empty && film.length > 2;
+    if (over) taken.then(finish);
+    else taken.then(glance);
+  };
+  each();
+}
+
+const canvas = (width, height, options) => {
+  const context = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d", options);
+  context.imageSmoothingQuality = "high";
+  return context;
+};
+
+// Each picture is kept on the phone as it is taken, so nothing that closes the page loses the film.
+function take({ size }) {
+  const picture = canvas(w, h);
+  see(picture, w, h);
+  const frame = { size };
+  film.push(frame);
+  const place = film.length - 1;
+  return new Promise((done) => picture.canvas.toBlob((jpeg) => {
+    frame.jpeg = jpeg;
+    if (place === 2) store((s) => { s.clear(); film.slice(0, 3).forEach((f, i) => s.put(f, i)); });
+    else if (place > 2) store((s) => s.put(frame, place));
+    done();
+  }, "image/jpeg", 0.9));
+}
+
+// Plays pictures at the film's pace. Each is made ready while the one before is up.
+async function play(from, sound, picture) {
+  const mine = ++showing;
+  let due = performance.now();
+  for (let i = from; i < film.length; i++) {
+    const image = await createImageBitmap(film[i].jpeg);
+    await new Promise((on) => setTimeout(on, due - performance.now()));
+    if (mine !== showing) return false;
+    paint.drawImage(image, 0, 0, screen.width, screen.height);
+    image.close();
+    picture?.();
+    if (sound !== undefined && i > 0) tock(audio, sound, audio.currentTime, film[i].size);
+    due = Math.max(due, performance.now() - 50) + 1000 / RATE;
+  }
+  await new Promise((on) => setTimeout(on, due - performance.now()));
+  return mine === showing;
+}
+
+function glance() {
+  stage = "play";
+  play(Math.max(0, film.length - GLANCE));
+}
+
+// The whole film, over and over, and the first time round it is recorded.
+async function finish() {
+  stage = "end";
+  document.body.classList.add("end");
+  if (h === undefined) {
+    const first = await createImageBitmap(film[0].jpeg);
+    screen.width = first.width;
+    screen.height = first.height;
+  }
+  saved = record();
+  while (stage === "end") if (!(await play(0, speaker))) return;
+}
+
+// The film as a video, made off screen in its own time.
+function record() {
+  const kinds = ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4", "video/webm;codecs=vp8,opus", "video/webm"];
+  const kind = window.MediaRecorder === undefined ? undefined : kinds.find((k) => MediaRecorder.isTypeSupported(k));
+  if (kind === undefined) return Promise.reject(new Error("This browser can't make a video."));
+  const sheet = canvas(screen.width, screen.height);
+  tape = audio.createMediaStreamDestination();
+  const stream = new MediaStream([...sheet.canvas.captureStream(30).getVideoTracks(), ...tape.stream.getAudioTracks()]);
+  const recorder = new MediaRecorder(stream, { mimeType: kind, videoBitsPerSecond: 6e6 });
+  const parts = [];
+  recorder.ondataavailable = ({ data }) => parts.push(data);
+  const frames = film.slice();
+  return new Promise((done, fail) => {
+    recorder.onerror = ({ error }) => fail(error);
+    recorder.onstop = () => done(new File(parts, `stone.${kind.includes("mp4") ? "mp4" : "webm"}`, { type: kind.split(";")[0] }));
+    (async () => {
+      sheet.drawImage(await createImageBitmap(frames[0].jpeg), 0, 0);
+      recorder.start();
+      const began = performance.now() + 200;
+      for (let i = 0; i < frames.length; i++) {
+        const image = await createImageBitmap(frames[i].jpeg);
+        await new Promise((on) => setTimeout(on, began + (i * 1000) / RATE - performance.now()));
+        sheet.drawImage(image, 0, 0);
+        image.close();
+        if (i > 0) tock(audio, tape, audio.currentTime, frames[i].size);
+      }
+      // A recorder drops the last picture unless the canvas is touched again after it.
+      await new Promise((on) => setTimeout(on, 1000 / RATE));
+      sheet.drawImage(sheet.canvas, 0, 0);
+      await new Promise((on) => setTimeout(on, 250));
+      recorder.stop();
+    })().catch(fail);
+  });
+}
+
+$("save").onclick = async () => {
+  const button = $("save");
+  button.disabled = true;
+  button.textContent = "Saving";
+  try {
+    const file = await saved;
+    if (navigator.canShare?.({ files: [file] }) === true && matchMedia("(pointer: coarse)").matches) {
+      await navigator.share({ files: [file] });
+    } else {
+      const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: file.name });
+      link.click();
+    }
+    button.textContent = "Save";
+  } catch (error) {
+    // Sharing has to follow a tap closely: if the film took a while, the next tap has it at once.
+    button.textContent = error.name === "AbortError" || error.name === "NotAllowedError" ? "Save" : error.message;
+  }
+  button.disabled = false;
+};
+
+// Tapping the film looks at the whole of it, or goes back to where it was. A stray one costs nothing.
+screen.onclick = () => {
+  if (film.length < 3) return;
+  if (stage !== "end") return void finish();
+  document.body.classList.remove("end");
+  over = false;
+  if (shutter === undefined) { film = []; stage = "look"; showing++; watch(); } else glance();
+};
+
+function store(use) {
+  const asked = indexedDB.open("stone", 1);
+  asked.onupgradeneeded = () => asked.result.createObjectStore("film");
+  return new Promise((done) => {
+    asked.onerror = () => done(undefined); // private browsing may refuse: the film then lives only as long as the page
+    asked.onsuccess = () => {
+      const change = asked.result.transaction("film", "readwrite");
+      const found = use(change.objectStore("film"));
+      change.oncomplete = () => { asked.result.close(); done(found?.result); };
+      change.onerror = change.onabort = () => { asked.result.close(); done(undefined); };
+    };
+  });
+}
+
+store((s) => s.getAll()).then((old) => { if (old !== undefined && old.length > 2 && film.length === 0) film = old; });
+
+}
+</script>
+</html>
