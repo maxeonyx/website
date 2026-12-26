@@ -24,7 +24,7 @@ export async function start(opts={}){
   const ghost=new Map();
   function apply(){
     const on={house:1,site:1,new:!st.now,surf_pavers:!st.now&&st.top==='pavers',surf_concrete:!st.now&&st.top==='concrete',existing:st.now||st.xray,furn:!st.now&&st.furn&&!st.xray};
-    on.bal_bars=on.balret_bars=!st.now;on.lamps=st.now||st.lamps;on.context=on.palm=1;on.drain=!st.now&&st.drain;
+    on.bal_bars=on.balret_bars=!st.now;on.lamps=st.now||st.lamps;on.context=on.palm=on.surround=1;on.drain=!st.now&&st.drain;
     for(const s of'ABCK'){on['stairs_'+s]=!st.now&&st.stair===s;on[`stairs_${s}_bars`]=!st.now&&st.stair===s}
     for(const k in by)for(const o of by[k]){o.visible=!!on[k];
       const see=st.xray&&/^(new|surf_|stairs_)/.test(k);
