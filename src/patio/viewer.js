@@ -5,7 +5,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 export async function start(opts={}){
   const box=document.getElementById('view'),cv=box.querySelector('canvas'),msg=box.querySelector('.msg');
-  const st=Object.assign({stair:'B',rail:'bars',top:'pavers',now:false,xray:false,furn:true,measure:false,lamps:false,drain:false},opts.state||{});
+  const st=Object.assign({stair:'B',corner:'c',lamp:0,rail:'bars',top:'pavers',now:false,xray:false,furn:true,measure:false,drain:false},opts.state||{});
   let r;try{r=new THREE.WebGLRenderer({canvas:cv,antialias:true})}catch(e){msg.textContent='This browser could not start 3D. The pictures above show the same design.';return}
   r.setPixelRatio(Math.min(devicePixelRatio,2));r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;r.toneMapping=THREE.NeutralToneMapping;r.toneMappingExposure=.82;
   const sc=new THREE.Scene();sc.background=new THREE.Color('#cfe0ec');sc.fog=new THREE.Fog('#cfe0ec',45,115);
@@ -14,20 +14,20 @@ export async function start(opts={}){
   Object.assign(sun.shadow.camera,{left:-13,right:15,top:11,bottom:-11,near:1,far:40});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;sc.add(sun,sun.target,new THREE.HemisphereLight('#dbeaf5','#6d7450',.7));
   const cam=new THREE.PerspectiveCamera(42,1,.05,250),oc=new OrbitControls(cam,cv);oc.enableDamping=true;oc.maxPolarAngle=1.62;oc.minDistance=1;oc.maxDistance=32;
   // scene axes: x right along the house, y up, z out to the lawn
-  const V=(x,y,z)=>new THREE.Vector3(x,y,z),cams={lawn:[V(1.5,1.3,13),V(3.6,.4,0)],stairs:[V(-6,1.8,8),V(-1,-.7,1.6)],patio:[V(10.2,1.45,.9),V(1,-.1,2.9)],drain:[V(4.6,1.5,3.6),V(2.2,-.15,.1)],top:[V(3.5,16,5.5),V(3.5,0,1.5)],right:[V(18.6,1.5,5.4),V(12.6,-.4,1.8)],bedroom:[V(7.6,1.5,-1.35),V(8.2,.2,4)],spa:[V(9.2,1.8,3.4),V(16,-.4,-.6)]};
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z),cams={lawn:[V(1.5,1.3,13),V(3.6,.4,0)],stairs:[V(-6,1.8,8),V(-1,-.7,1.6)],patio:[V(10.2,1.45,.9),V(1,-.1,2.9)],drain:[V(4.6,1.5,3.6),V(2.2,-.15,.1)],top:[V(3.5,16,5.5),V(3.5,0,1.5)],right:[V(15.3,1.2,6.7),V(11.9,-.5,2.9)],bedroom:[V(7.6,1.5,-1.35),V(8.2,.2,4)],spa:[V(9.2,1.8,3.4),V(16,-.4,-.6)]};
   let go=null;const fit=()=>{const a=box.clientWidth/box.clientHeight;cam.aspect=a;cam.fov=a<1?62:42;cam.updateProjectionMatrix();r.setSize(box.clientWidth,box.clientHeight,false);dirty=3};
-  let dirty=3;const cut=n=>{const c=cams[n];oc.target.copy(c[1]);cam.position.copy(c[0]);if(cam.aspect<1&&n!=='patio')cam.position.sub(c[1]).multiplyScalar(1.25).add(c[1]);oc.update();dirty=3};
+  let dirty=3;const cut=n=>{const c=cams[n];oc.target.copy(c[1]);cam.position.copy(c[0]);if(cam.aspect<1&&n!=='patio')cam.position.sub(c[1]).multiplyScalar(n==='stairs'||n==='right'?1:1.25).add(c[1]);oc.update();dirty=3};
   const [groups,buf]=await Promise.all([fetch('groups.json').then(x=>x.json()),(async()=>{const x=await fetch(opts.model||'model.json');if(!x.ok)throw Error(x.status);const rd=x.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;msg.textContent='Loading the 3D model: '+(n/1048576).toFixed(1)+' of about '+(opts.mb||11)+' MB'}if(opts.model)return new Blob(p).arrayBuffer();const s=atob(JSON.parse(await new Blob(p).text()).glb),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer})()]).catch(e=>{msg.textContent='The 3D model did not load. Reload the page to try again.';throw e});
   const g=await new GLTFLoader().parseAsync(buf,'');sc.add(g.scene);
   const by={};for(const[k,ns]of Object.entries(groups))by[k]=ns.map(n=>g.scene.getObjectByName(n)).filter(Boolean);
   g.scene.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;const m=o.material;if(m.map){m.map.anisotropy=8}if(m.transparent){o.castShadow=false;m.depthWrite=false}m.side=THREE.DoubleSide;m.normalMap=null;if(!m.userData.k){m.userData.k=1;const k={grass:1.35,paver:1.05,conc:1.1,oldconc:1.1,block:.72,stone:1.1,deck:1.15,soil:1.1,board:.9,plaster:.9,alu:.95}[m.name];if(k)m.color.multiplyScalar(k)}if(m.name==='board')m.color.set('#d9d4c4');if(m.name==='glass'){m.roughness=.08;m.metalness=.6;m.color.set('#27323a')}}});
   const ghost=new Map();
   function apply(){
-    const on={house:1,site:1,new:!st.now,surf_pavers:!st.now&&st.top==='pavers',surf_concrete:!st.now&&st.top==='concrete',existing:st.now||st.xray,furn:!st.now&&st.furn&&!st.xray};
-    on.bal_bars=on.balret_bars=!st.now;on.lamps=st.now||st.lamps;on.context=on.palm=on.surround=1;on.drain=!st.now&&st.drain;
+    const LS='AC'.includes(st.stair)?st.stair:'KB',wv=[`L_${st.corner}_${LS}`,`R_${st.corner}${st.lamp}`];const on={house:1,site:1,new:!st.now,surf_pavers:!st.now&&st.top==='pavers',surf_concrete:!st.now&&st.top==='concrete',existing:st.now||st.xray,furn:!st.now&&st.furn&&!st.xray};
+    on.bal_bars=on.balret_bars=!st.now;on.lamps=st.now||st.lamp;for(const k in by)if(/^[LR]_/.test(k)){const[a,b]=k.split('__');on[k]=!st.now&&wv.includes(a)&&(!b||b===st.top)}on.context=on.palm=on.surround=1;on.drain=!st.now&&st.drain;
     for(const s of'ABCK'){on['stairs_'+s]=!st.now&&st.stair===s;on[`stairs_${s}_bars`]=!st.now&&st.stair===s}
     for(const k in by)for(const o of by[k]){o.visible=!!on[k];
-      const see=st.xray&&/^(new|surf_|stairs_)/.test(k);
+      const see=st.xray&&/^(new|surf_|stairs_|L_|R_)/.test(k);
       if(see&&!ghost.has(o)){const c=o.material.clone();c.transparent=true;c.opacity=.28;c.depthWrite=false;ghost.set(o,[o.material,c])}
       if(ghost.has(o))o.material=ghost.get(o)[see?1:0];if(!o.material.transparent)o.castShadow=!see}
     for(const b of document.querySelectorAll('[data-stair],[data-rail],[data-top]'))for(const k of['stair','rail','top'])if(b.dataset[k])b.setAttribute('aria-pressed',b.dataset[k]===st[k]);
